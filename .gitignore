@@ -1,0 +1,9 @@
+# System
+.DS_Store
+.env
+.MACOSX
+.vscode
+
+# Python
+__pycache__
+*venv*

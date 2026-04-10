@@ -7,3 +7,13 @@
 # Python
 __pycache__
 *venv*
+
+# Data
+trade_log.csv
+
+# Terraform
+*.tfvars
+*.tfstate
+*.terraform
+*.tfstate.backup
+*.hcl.lock

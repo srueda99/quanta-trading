@@ -1,0 +1,91 @@
+{
+    "trading": {
+        "symbols": [
+            "AAPL",
+            "TSLA",
+            "NVDA",
+            "GOOGL",
+            "AMZN",
+            "MSFT",
+            "META",
+            "NEE",
+            "AVGO",
+            "PLTR",
+            "IAU",
+            "AMD",
+            "COIN",
+            "NFLX",
+            "UBER",
+            "SQ",
+            "PYPL",
+            "CRM",
+            "BA",
+            "DIS"
+        ],
+        "pairs": [
+            [
+                "PEP",
+                "KO"
+            ],
+            [
+                "V",
+                "MA"
+            ],
+            [
+                "BAC",
+                "JPM"
+            ],
+            [
+                "XOM",
+                "CVX"
+            ],
+            [
+                "COST",
+                "WMT"
+            ],
+            [
+                "UNH",
+                "CVS"
+            ],
+            [
+                "HD",
+                "LOW"
+            ],
+            [
+                "MS",
+                "GS"
+            ],
+            [
+                "CAT",
+                "DE"
+            ],
+            [
+                "DAL",
+                "UAL"
+            ]
+        ],
+        "min_conviction_to_trade": 5,
+        "sleep_interval_seconds": 60,
+        "position_sizing": {
+            "base_amount_usd": 5.0
+        }
+    },
+    "strategy_parameters": {
+        "vwap": {
+            "threshold": 0.02
+        },
+        "momentum": {
+            "lookback": 20,
+            "vol_multiplier": 1.5
+        },
+        "arbitrage": {
+            "window": 20,
+            "z_threshold": 2.0
+        }
+    },
+    "risk_management": {
+        "stop_loss_pct": -0.003,
+        "trailing_activation_pct": 0.008,
+        "trailing_distance_pct": 0.003
+    }
+}

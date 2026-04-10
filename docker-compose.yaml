@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  alpaca-bot:
+    # Imagen de Amazon ECR
+    image: ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG:-latest}
+    container_name: quanta-trading-bot
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      # Persistencia del reporte de operaciones
+      - ./trade_log.csv:/app/trade_log.csv
+      # Reescritura de configuración sin recompilar
+      - ./config.json:/app/config.json

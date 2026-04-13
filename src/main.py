@@ -62,16 +62,16 @@ class Orquestador:
         if not os.path.exists(self.csv_file):
             with open(self.csv_file, mode='w', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow(["Timestamp", "Symbol", "Side", "Quantity", "Strategy_Score", "PnL", "Notes"])
+                writer.writerow(["Timestamp", "Symbol", "Side", "Quantity", "Strategy_Score", "PnL", "PnL_USD", "Notes"])
 
     # FUNCTION - Registra la operación
-    def log_trade(self, symbol, side, qty, score, pnl="", notes=""):
+    def log_trade(self, symbol, side, qty, score, pnl="", pnl_usd="", notes=""):
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         try:
             with open(self.csv_file, mode='a', newline='') as file:
                 writer = csv.writer(file)
                 side_str = side.name if hasattr(side, 'name') else side
-                writer.writerow([timestamp, symbol, side_str, qty, score, pnl, notes])
+                writer.writerow([timestamp, symbol, side_str, qty, score, pnl, pnl_usd, notes])
         except Exception as e:
             print(f"⚠️  Error escribiendo en log: {e}")
 
@@ -92,7 +92,7 @@ class Orquestador:
             )
             self.account.trading_client.submit_order(order_data=order_data)
             # Guarda el registro de la orden exitosa
-            self.log_trade(symbol, side, f"${investment_amount}", score, pnl="", notes=notes)
+            self.log_trade(symbol, side, f"${investment_amount}", score, pnl="", pnl_usd="", notes=notes)
             print("✅  Orden registrada en trade_log.csv")  
         except Exception as e:
             print(f"❌  Error ejecutando orden para {symbol}: {e}")
@@ -113,9 +113,9 @@ class Orquestador:
             for position in positions:
                 symbol = position.symbol
                 current_pnl_pct = float(position.unrealized_plpc)
+                current_pnl_str = f"{current_pnl_pct*100:.2f}%"
                 current_pnl_usd = float(position.unrealized_pl)
-                # Formatea el PnL para el registro en el CSV (Ej: 2.50% ($1.25))
-                pnl_format = f"{current_pnl_pct*100:.2f}% (${current_pnl_usd:.2f})"
+                current_pnl_usd_str = f"${current_pnl_usd:.2f}"
                 # Actualiza el máximo histórico de ganancia
                 if symbol not in self.highest_pnl:
                     self.highest_pnl[symbol] = current_pnl_pct
@@ -124,25 +124,25 @@ class Orquestador:
                 max_pnl = self.highest_pnl[symbol]
                 # Lógica de Stop Loss (SL)
                 if current_pnl_pct <= sl_limit:
-                    print(f"🛡️   STOP LOSS ACTIVADO: {symbol} [{pnl_format}].")
-                    self.close_position(symbol, pnl_str=pnl_format, notes="SL")
+                    print(f"🛡️   STOP LOSS ACTIVADO: {symbol} [{current_pnl_str}].")
+                    self.close_position(symbol, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="SL")
                     continue
                 # Lógica de Trailing Stop (TS)
                 if max_pnl >= ts_activation:
                     # Toma ganancias cuando cae desde el máximo
                     if (max_pnl - current_pnl_pct) >= ts_distance:
-                        print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{pnl_format}]")
-                        self.close_position(symbol, pnl_str=pnl_format, notes=f"TS")
+                        print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{current_pnl_str}]")
+                        self.close_position(symbol, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes=f"TS")
         except Exception as e:
             print(f"⚠️  Error gestionando posiciones abiertas: {e}")
 
     # FUNCTION - Cierra una posición
-    def close_position(self, symbol, pnl_str="", notes=""):
+    def close_position(self, symbol, pnl_str="", pnl_usd_str="", notes=""):
         try:
             # Se manda la orden de cierre a la API de Alpaca
             self.account.trading_client.close_position(symbol_or_asset_id=symbol)
             # Se registra la orden en el archivo CSV
-            self.log_trade(symbol, "CLOSE", "ALL", "N/A", pnl=pnl_str, notes=notes)
+            self.log_trade(symbol, "CLOSE", "ALL", "N/A", pnl=pnl_str, pnl_usd=pnl_usd_str, notes=notes)
             print(f"✅  Posición de {symbol} cerrada exitosamente.")
             # Se elimina el símbolo del diccionario de máximos históricos
             if symbol in self.highest_pnl:
@@ -218,7 +218,7 @@ class Orquestador:
     # FUNCTION - Ciclo principal
     async def run_cycle(self):
         print("\n" + "="*50)
-        print(f"\n🚀  INICIANDO CICLO DE MERCADO [{time.strftime('%X')}]")
+        print(f"\n🚀  INICIANDO CICLO DE MERCADO [{time.strftime('%X')}]\n")
         # Gestiona las posiciones abiertas para riesgo
         await self.manage_open_positions()
         # Obtiene las posiciones abiertas para sobreexposición

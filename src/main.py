@@ -15,7 +15,7 @@ from strategies.stat_arbitrage import StatArbitrage
 
 class Orquestador:
     # FUNCTION - Inicializa el orquestador
-    def __init__(self, config_path="config.json"):
+    def __init__(self, config_path="../config.json"):
         # Se carga la configuración completa desde el JSON
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
@@ -129,7 +129,7 @@ class Orquestador:
                     continue
                 # Lógica de Trailing Stop (TS)
                 if max_pnl >= ts_activation:
-                    # Toma ganancias cuando cae 0,5% desde el máximo
+                    # Toma ganancias cuando cae desde el máximo
                     if (max_pnl - current_pnl_pct) >= ts_distance:
                         print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{pnl_format}]")
                         self.close_position(symbol, pnl_str=pnl_format, notes=f"TS")
@@ -153,7 +153,6 @@ class Orquestador:
     # FUNCTION - Analiza acciones individuales
     async def analyze_single_stock(self, symbol, open_symbols):
         # Filtro de sobreexposición
-        print(f"🔍  Analizando {symbol}...")
         if symbol in open_symbols:
             print(f"🔒  {symbol} ya tiene una posición abierta. Omitiendo análisis.")
             return
@@ -240,7 +239,7 @@ class Orquestador:
         print("\n" + "="*50)
 
 async def main():
-    bot = Orquestador(config_path="config.json")
+    bot = Orquestador(config_path="../config.json")
     bot.account.account_details()
     # Bucle principal infinito
     while True:

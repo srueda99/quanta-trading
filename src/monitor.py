@@ -21,7 +21,6 @@ class Monitor:
             bid_price = latest_quote[symbol].bid_price
             spread = round(ask_price - bid_price, 4)
             # Imprime y devuelve los valores en un diccionario
-            print(f"💲  Cotización de {symbol} | Ask: ${ask_price} | Bid: ${bid_price} | Spread: ${spread}")
             return {
                 "ask": ask_price,
                 "bid": bid_price,
@@ -54,7 +53,6 @@ class Monitor:
                 # Se parsea el índice para que sea más fácil de leer
                 df = df.reset_index(level=0)
             # Imprime y devuelve el DataFrame
-            print(f"📊  Historial descargado para {symbol}: {len(df)} velas de 1 minuto.")
             return df
         except Exception as e:
             print(f"\n❌  Error descargando historial de {symbol}: {e}\n")

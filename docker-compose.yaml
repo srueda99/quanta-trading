@@ -3,7 +3,7 @@ version: '3.8'
 services:
   alpaca-bot:
     # Imagen de Amazon ECR
-    image: ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG:-latest}
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-bot:latest
     container_name: quanta-trading-bot
     restart: always
     env_file:

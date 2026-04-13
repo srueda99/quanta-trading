@@ -16,4 +16,8 @@ trade_log.csv
 *.tfstate
 *.terraform
 *.tfstate.backup
-*.hcl.lock
+*.terraform.lock.hcl
+
+# Keys
+*.pem
+*.pub

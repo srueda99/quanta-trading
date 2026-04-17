@@ -4,14 +4,14 @@ services:
   # Bot de trading de acciones
   alpaca-bot:
     # Imagen de Amazon ECR
-    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-trading:latest
-    container_name: quanta-trading-bot
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-stocks:latest
+    container_name: quanta-stocks-bot
     restart: always
     env_file:
       - .env
     volumes:
       # Persistencia del reporte de operaciones
-      - ./trading_log.csv:/app/trading_log.csv
+      - ./stocks_log.csv:/app/stocks_log.csv
       # Reescritura de configuración sin recompilar
       - ./config_stocks.json:/app/config.json
   # Bot de trading de criptomonedas

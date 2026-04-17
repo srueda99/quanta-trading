@@ -58,7 +58,7 @@ jobs:
       - name: Build and push Stocks
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          ECR_REPOSITORY: quanta-trading
+          ECR_REPOSITORY: quanta-stocks
           IMAGE_TAG: ${{ github.sha }}
         run: |
           SHORT_SHA=$(echo $IMAGE_TAG | cut -c1-7)

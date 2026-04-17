@@ -28,21 +28,27 @@ class Account:
     def account_details(self):
         try:
             # Se obtienen los balances de la cuenta
-            balance = self.exchange.fetch_balance({'type': 'UNIFIED'})
-            # En futuros de Bybit, el saldo base suele ser USDT
+            balance = self.exchange.fetch_balance({'type': 'unified'})
+            # Obtiene el total de USDT
             usdt_balance = balance.get('USDT', {})
-            free_cash = usdt_balance.get('free', 0.0)
-            total_cash = usdt_balance.get('total', 0.0)
-            used_margin = usdt_balance.get('used', 0.0)
+            total_cash = float(usdt_balance.get('total') or 0.0)
+            # Extrae el margen real disponible desde la respuesta de Bybit UTA
+            try:
+                raw_info = balance['info']['result']['list'][0]
+                free_cash = float(raw_info.get('totalAvailableBalance', 0.0))
+                used_margin = float(raw_info.get('totalInitialMargin', 0.0))
+            except (KeyError, IndexError):
+                # Fallback por si la estructura cambia
+                free_cash = float(usdt_balance.get('free') or 0.0)
+                used_margin = float(usdt_balance.get('used') or 0.0)
             # Imprime los datos de la cuenta
             print("\n✅  Conexión Exitosa con Bybit")
             print(f"✔  Entorno: {'Testnet (Simulación)' if self.testnet else 'Mainnet (Dinero Real)'}")
             print(f"✔  USDT Total (Balance): ${total_cash:,.2f}")
-            print(f"✔  USDT Disponible (Margen Libre): ${free_cash:,.2f}")
+            print(f"✔  USDT Disponible (Poder de Compra): ${free_cash:,.2f}")
             print(f"✔  USDT En Uso (Margen Ocupado): ${used_margin:,.2f}\n")
             # Retorna el objeto completo
             return balance 
-            
         except ccxt.AuthenticationError as e:
             print(f"\n❌  Error de Autenticación con Bybit (Revisa tus API Keys): {e}\n")
             return None

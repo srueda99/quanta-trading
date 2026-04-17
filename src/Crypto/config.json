@@ -1,14 +1,31 @@
 {
     "trading": {
         "symbols": [
-            "BTC/USDT",
-            "ETH/USDT",
-            "SOL/USDT"
+            "BTC/USDT:USDT",
+            "ETH/USDT:USDT",
+            "SOL/USDT:USDT",
+            "ADA/USDT:USDT",
+            "DOT/USDT:USDT",
+            "APT/USDT:USDT",
+            "INJ/USDT:USDT",
+            "ENJ/USDT:USDT",
+            "UNI/USDT:USDT",
+            "XRP/USDT:USDT",
+            "XLM/USDT:USDT",
+            "LINK/USDT:USDT",
+            "NEAR/USDT:USDT",
+            "HBAR/USDT:USDT",
+            "ONDO/USDT:USDT",
+            "ANKR/USDT:USDT",
+            "DOGE/USDT:USDT",
+            "RENDER/USDT:USDT",
+            "1000PEPE/USDT:USDT"
         ],
         "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
+        "timeframe": "15m",
         "position_sizing": {
-            "base_amount_usd": 10.0
+            "base_amount_usd": 5.0
         }
     },
     "strategy_parameters": {

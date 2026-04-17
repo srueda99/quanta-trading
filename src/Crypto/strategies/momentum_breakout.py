@@ -12,16 +12,17 @@ class MomentumBreakout(BaseStrategy):
 
     # FUNCTION - Calcula los niveles de resistencia, soporte y volumen promedio
     def calculate_indicators(self, df):
-        # Parsea los datos a float
-        for col in ['high', 'low', 'close', 'volume']:
-            df[col] = df[col].astype(float)
+        df = df.copy(deep=True)
+        # Parsea los datos a float de forma vectorizada
+        cols_to_float = ['high', 'low', 'close', 'volume']
+        df.loc[:, cols_to_float] = df[cols_to_float].astype(float)
         # El shift(1) se usa para evitar sesgo de lookahead (elimina el valor de la vela actual)
         # Se obtiene el máximo de las velas anteriores (Resistencia)
-        df['Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
+        df.loc[:, 'Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
         # Se obtiene el mínimo de las velas anteriores (Soporte)
-        df['Support'] = df['low'].rolling(window=self.lookback).min().shift(1)
+        df.loc[:, 'Support'] = df['low'].rolling(window=self.lookback).min().shift(1)
         # Se obtiene el volumen promedio de las velas anteriores
-        df['Avg_Volume'] = df['volume'].rolling(window=self.lookback).mean().shift(1)
+        df.loc[:, 'Avg_Volume'] = df['volume'].rolling(window=self.lookback).mean().shift(1)
         # Se retorna el DataFrame con los indicadores calculados
         return df
 
@@ -30,12 +31,12 @@ class MomentumBreakout(BaseStrategy):
         # Se obtienen los cálculos de indicadores
         df = self.calculate_indicators(df)
         # Extrae los datos de la vela actual (la última fila del DataFrame)
-        current_close = df['close'].iloc[-1]
-        current_volume = df['volume'].iloc[-1]
+        current_close = df['close'].iloc[-2]
+        current_volume = df['volume'].iloc[-2]
         # Extrae los niveles del mercado en este preciso momento
-        current_resistance = df['Resistance'].iloc[-1]
-        current_support = df['Support'].iloc[-1]
-        avg_volume = df['Avg_Volume'].iloc[-1]
+        current_resistance = df['Resistance'].iloc[-2]
+        current_support = df['Support'].iloc[-2]
+        avg_volume = df['Avg_Volume'].iloc[-2]
         # Emite señal de espera si no hay datos suficientes o el volumen promedio es 0 (evita division por cero)
         if pd.isna(current_resistance) or pd.isna(avg_volume) or avg_volume == 0:
             return {"signal": 0, "conviction": 0}

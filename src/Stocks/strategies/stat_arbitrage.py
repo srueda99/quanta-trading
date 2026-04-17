@@ -18,18 +18,18 @@ class StatArbitrage(BaseStrategy):
     def calculate_zscore(self, df1, df2):
         # Se crea un nuevo DataFrame fusionando los precios de cierre de ambos activos
         df_merged = pd.DataFrame()
-        df_merged['close1'] = df1['close']
-        df_merged['close2'] = df2['close']
+        df_merged.loc[:, 'close1'] = df1['close']
+        df_merged.loc[:, 'close2'] = df2['close']
         # Limpia datos faltantes por si un activo no operó en un minuto específico
         df_merged = df_merged.dropna()
         # Calcula el Ratio entre ambos activos
-        df_merged['Ratio'] = df_merged['close1'] / df_merged['close2']
+        df_merged.loc[:, 'Ratio'] = df_merged['close1'] / df_merged['close2']
         # El shift(1) se usa para evitar sesgo de lookahead (elimina el valor de la vela actual)
         # Calcula la Media Móvil y la Desviación Estándar del Ratio de forma rodante
-        df_merged['Mean'] = df_merged['Ratio'].rolling(window=self.window).mean().shift(1)
-        df_merged['Std'] = df_merged['Ratio'].rolling(window=self.window).std().shift(1)
+        df_merged.loc[:, 'Mean'] = df_merged['Ratio'].rolling(window=self.window).mean().shift(1)
+        df_merged.loc[:, 'Std'] = df_merged['Ratio'].rolling(window=self.window).std().shift(1)
         # Calcula el Z-Score matemático
-        df_merged['Z_Score'] = (df_merged['Ratio'] - df_merged['Mean']) / df_merged['Std']
+        df_merged.loc[:, 'Z_Score'] = (df_merged['Ratio'] - df_merged['Mean']) / df_merged['Std']
         # Retorna el DataFrame con los indicadores calculados
         return df_merged
 

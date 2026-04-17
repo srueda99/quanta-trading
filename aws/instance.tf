@@ -59,6 +59,14 @@ resource "aws_instance" "quanta_server" {
   associate_public_ip_address = false
   disable_api_termination     = true
   user_data                   = file("${path.module}/elements/setup.sh")
+  instance_market_options {
+    market_type = "spot"
+    spot_options {
+      max_price = "0.0104"
+      spot_instance_type = "persistent"
+      instance_interruption_behavior = "stop"
+    }
+  }
   root_block_device {
     volume_size = 15
     volume_type = "gp3"

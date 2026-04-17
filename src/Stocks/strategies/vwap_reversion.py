@@ -11,14 +11,14 @@ class VWAPReversion(BaseStrategy):
     # FUNCTION - Calcula la línea del VWAP usando Pandas
     def calculate_vwap(self, df):
         # Se calcula el Precio Típico
-        df['Typical_Price'] = (df['high'] + df['low'] + df['close']) / 3
+        df.loc[:, 'Typical_Price'] = (df['high'] + df['low'] + df['close']) / 3
         # Se calcula el Numerador: Precio Típico * Volumen
-        df['PV'] = df['Typical_Price'] * df['volume']
+        df.loc[:, 'PV'] = df['Typical_Price'] * df['volume']
         # Sumas acumulativas intradía
-        df['Cum_PV'] = df['PV'].cumsum()
-        df['Cum_Volume'] = df['volume'].cumsum()
+        df.loc[:, 'Cum_PV'] = df['PV'].cumsum()
+        df.loc[:, 'Cum_Volume'] = df['volume'].cumsum()
         # El resultado final del VWAP
-        df['VWAP'] = df['Cum_PV'] / df['Cum_Volume']
+        df.loc[:, 'VWAP'] = df['Cum_PV'] / df['Cum_Volume']
         return df
 
     # FUNCTION - Genera la señal de compra o venta con nivel de convicción

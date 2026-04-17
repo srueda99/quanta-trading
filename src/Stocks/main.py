@@ -22,6 +22,7 @@ class Orquestador:
         self.pairs = self.config['trading']['pairs']
         self.min_conviction = self.config['trading']['min_conviction_to_trade']
         self.sleep_interval = self.config['trading']['sleep_interval_seconds']
+        self.timeframe = self.config['trading']['timeframe']
         # Se inicializan las conexiones
         self.account = Account()
         self.monitor = Monitor(self.account.api_key, self.account.secret_key)
@@ -45,7 +46,7 @@ class Orquestador:
             for p in self.pairs
         }
         # Se prepara el archivo CSV
-        self.csv_file = "trading_log.csv"
+        self.csv_file = "stocks_log.csv"
         self.init_csv_log()
 
     # FUNCTION - Carga la configuración
@@ -93,7 +94,7 @@ class Orquestador:
             self.account.trading_client.submit_order(order_data=order_data)
             # Guarda el registro de la orden exitosa
             self.log_trade(symbol, side, f"${investment_amount}", score, pnl="", pnl_usd="", notes=notes)
-            print("✅  Orden registrada en trading_log.csv")
+            print("✅  Orden registrada en stocks_log.csv")
         except Exception as e:
             print(f"❌  Error ejecutando orden para {symbol}: {e}")
 
@@ -163,7 +164,7 @@ class Orquestador:
             print(f"➡️   Omitiendo {symbol}: Spread muy alto.")
             return
         # Se obtienen los datos históricos de la acción
-        df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol)
+        df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe=self.timeframe)
         if df.empty: return
         # Generación de señales
         vwap_signal = self.vwap_strats[symbol].generate_signal(df)
@@ -197,8 +198,8 @@ class Orquestador:
             return
         # Obtiene los DataFrames de ambos activos
         df1, df2 = await asyncio.gather(
-            asyncio.to_thread(self.monitor.get_historical_bars, sym1),
-            asyncio.to_thread(self.monitor.get_historical_bars, sym2)
+            asyncio.to_thread(self.monitor.get_historical_bars, sym1, timeframe=self.timeframe),
+            asyncio.to_thread(self.monitor.get_historical_bars, sym2, timeframe=self.timeframe)
         )
         if df1.empty or df2.empty: return
         # Generación de señales
@@ -219,6 +220,24 @@ class Orquestador:
     async def run_cycle(self):
         print("\n" + "="*50)
         print(f"\n🚀  INICIANDO CICLO DE MERCADO [{time.strftime('%X')}]\n")
+        # Verifica si el mercado está abierto
+        clock = self.account.trading_client.get_clock()
+        if not clock.is_open:
+            print("\n😴  El mercado está cerrado.")
+            # Calcula los segundos exactos hasta la próxima campana de apertura
+            time_to_open = clock.next_open - clock.timestamp
+            sleep_seconds = time_to_open.total_seconds()
+            # Buffer de 60 segundos para asegurar que el mercado abrió bien
+            sleep_seconds += 60 
+            horas = int(sleep_seconds // 3600)
+            minutos = int((sleep_seconds % 3600) // 60)
+            print(f"⏳  El bot está en reposo. Despertando en {horas} horas y {minutos} minutos...\n")
+            # Pausa la ejecución asíncrona exactamente hasta que el mercado abra
+            await asyncio.sleep(sleep_seconds)
+            print("\n🔔  ¡El mercado ha abierto! Retomando operaciones...\n")
+            return
+        else:
+            print("\n🐎🐎🐎  Mercado abierto. ¡Manos a la obra!\n")
         # Gestiona las posiciones abiertas para riesgo
         await self.manage_open_positions()
         # Obtiene las posiciones abiertas para sobreexposición

@@ -17,6 +17,7 @@ class CryptoOrchestrator:
         self.symbols = self.config['trading']['symbols']
         self.min_conviction = self.config['trading']['min_conviction_to_trade']
         self.sleep_interval = self.config['trading']['sleep_interval_seconds']
+        self.timeframe = self.config['trading']['timeframe']
         # Se inicializan las conexiones
         self.account = Account()
         # Se pasa el ID del exchange y las keys al monitor
@@ -68,7 +69,6 @@ class CryptoOrchestrator:
         investment_amount = round(base_amount_usdt * (abs(score) / self.min_conviction), 2)
         # Envía la orden a la API de Bybit
         try:
-            print(f"🚀  ENVIANDO ORDEN: {side} {formatted_qty} de {symbol} (${investment_amount} USDT) (Score: {score})")
             # Se calcula la cantidad del activo a comprar
             ticker = self.account.exchange.fetch_ticker(symbol)
             current_price = ticker['last']
@@ -79,6 +79,7 @@ class CryptoOrchestrator:
             # Formatea la cantidad según los decimales permitidos
             formatted_qty = self.account.exchange.amount_to_precision(symbol, quantity)
             # Envía la orden a Bybit vía CCXT
+            print(f"🚀  ENVIANDO ORDEN: {side} {formatted_qty} de {symbol} (${investment_amount} USDT) (Score: {score})")
             order = self.account.exchange.create_market_order(symbol, side, formatted_qty)
             # Guarda el registro
             self.log_trade(symbol, side.upper(), formatted_qty, score, notes=notes)
@@ -103,8 +104,8 @@ class CryptoOrchestrator:
             # Itera sobre las posiciones abiertas
             for position in open_positions:
                 symbol = position['symbol']
-                current_pnl_usd = float(position['unrealizedPnl'])
-                current_pnl_pct = float(position['percentage']) / 100
+                current_pnl_usd = float(position.get('unrealizedPnl') or 0.0)
+                current_pnl_pct = float(position.get('percentage') or 0.0) / 100
                 current_pnl_str = f"{current_pnl_pct*100:.2f}%"
                 current_pnl_usd_str = f"${current_pnl_usd:.2f}"
                 # Side de la posición ('LONG' o 'SHORT')
@@ -127,7 +128,7 @@ class CryptoOrchestrator:
                         print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{current_pnl_str}]")
                         self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="TS")
         except Exception as e:
-            print(f"⚠️  Error gestionando posiciones abiertas: {e}")
+            print(f"⚠️   Error gestionando posiciones abiertas: {e}")
 
     # FUNCTION - Cierra una posición
     def close_position(self, symbol, current_side, qty, pnl_str="", pnl_usd_str="", notes=""):
@@ -152,8 +153,8 @@ class CryptoOrchestrator:
         if symbol in open_symbols:
             print(f"🔒  {symbol} ya tiene una posición abierta. Omitiendo análisis.")
             return
-        # Se obtiene la cotización de 15 minutos
-        df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe='15m')
+        # Se obtiene la cotización
+        df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe=self.timeframe)
         if df.empty: return
         # Generación de señal de Momentum
         momentum_signal = self.momentum_strats[symbol].generate_signal(df)
@@ -185,8 +186,12 @@ class CryptoOrchestrator:
             print(f"⚠️  No se pudieron obtener las posiciones: {e}")
             open_symbols = []
         # Itera sobre los símbolos y ejecuta el análisis individual
-        crypto_tasks = [self.analyze_single_crypto(sym, open_symbols) for sym in self.symbols]
-        await asyncio.gather(*crypto_tasks)
+        # crypto_tasks = [self.analyze_single_crypto(sym, open_symbols) for sym in self.symbols]
+        # await asyncio.gather(*crypto_tasks)
+        for sym in self.symbols:
+            await self.analyze_single_crypto(sym, open_symbols)
+            if self.account.testnet:
+                await asyncio.sleep(0.1)
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
         print("\n" + "="*50)
 

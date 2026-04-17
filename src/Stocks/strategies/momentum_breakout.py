@@ -14,11 +14,11 @@ class MomentumBreakout(BaseStrategy):
     def calculate_indicators(self, df):
         # El shift(1) se usa para evitar sesgo de lookahead (elimina el valor de la vela actual)
         # Se obtiene el máximo de las velas anteriores (Resistencia)
-        df['Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
+        df.loc[:, 'Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
         # Se obtiene el mínimo de las velas anteriores (Soporte)
-        df['Support'] = df['low'].rolling(window=self.lookback).min().shift(1)
+        df.loc[:, 'Support'] = df['low'].rolling(window=self.lookback).min().shift(1)
         # Se obtiene el volumen promedio de las velas anteriores
-        df['Avg_Volume'] = df['volume'].rolling(window=self.lookback).mean().shift(1)
+        df.loc[:, 'Avg_Volume'] = df['volume'].rolling(window=self.lookback).mean().shift(1)
         # Se retorna el DataFrame con los indicadores calculados
         return df
 

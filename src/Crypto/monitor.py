@@ -21,7 +21,7 @@ class Monitor:
             # Se convierte la matriz en un DataFrame
             df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
             # Se convierte el timestamp de milisegundos a fecha legible
-            df.loc[:, 'timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
+            df = df.assign(timestamp=pd.to_datetime(df['timestamp'], unit='ms'))
             return df
         except Exception as e:
             print(f"❌  Error descargando velas de {symbol}: {e}")

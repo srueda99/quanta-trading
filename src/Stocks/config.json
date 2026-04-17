@@ -66,6 +66,7 @@
         ],
         "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
+        "timeframe": "1m",
         "position_sizing": {
             "base_amount_usd": 5.0
         }

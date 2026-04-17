@@ -15,7 +15,7 @@ from strategies.stat_arbitrage import StatArbitrage
 
 class Orquestador:
     # FUNCTION - Inicializa el orquestador
-    def __init__(self, config_path="../config.json"):
+    def __init__(self, config_path="config.json"):
         # Se carga la configuración completa desde el JSON
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
@@ -45,7 +45,7 @@ class Orquestador:
             for p in self.pairs
         }
         # Se prepara el archivo CSV
-        self.csv_file = "trade_log.csv"
+        self.csv_file = "trading_log.csv"
         self.init_csv_log()
 
     # FUNCTION - Carga la configuración
@@ -93,7 +93,7 @@ class Orquestador:
             self.account.trading_client.submit_order(order_data=order_data)
             # Guarda el registro de la orden exitosa
             self.log_trade(symbol, side, f"${investment_amount}", score, pnl="", pnl_usd="", notes=notes)
-            print("✅  Orden registrada en trade_log.csv")  
+            print("✅  Orden registrada en trading_log.csv")
         except Exception as e:
             print(f"❌  Error ejecutando orden para {symbol}: {e}")
 
@@ -239,7 +239,7 @@ class Orquestador:
         print("\n" + "="*50)
 
 async def main():
-    bot = Orquestador(config_path="../config.json")
+    bot = Orquestador(config_path="config.json")
     bot.account.account_details()
     # Bucle principal infinito
     while True:

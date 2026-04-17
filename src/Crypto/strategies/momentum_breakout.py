@@ -3,15 +3,18 @@ from .base_strategy import BaseStrategy
 
 class MomentumBreakout(BaseStrategy):
     # FUNCTION - De inicio para establecer los indicadores
-    def __init__(self, symbol, lookback=20, vol_multiplier=1.5):
+    def __init__(self, symbol, lookback=20, vol_multiplier=2.5):
         super().__init__(symbol)
         # lookback es el número de velas previas para calcular el máximo/mínimo, por defecto en 20 velas
         self.lookback = lookback
-        # vol_multiplier es el aumento base de volumen requerido para confirmar la ruptura (50% más)
+        # vol_multiplier es el aumento base de volumen requerido para confirmar la ruptura (150% más)
         self.vol_multiplier = vol_multiplier
 
     # FUNCTION - Calcula los niveles de resistencia, soporte y volumen promedio
     def calculate_indicators(self, df):
+        # Parsea los datos a float
+        for col in ['high', 'low', 'close', 'volume']:
+            df[col] = df[col].astype(float)
         # El shift(1) se usa para evitar sesgo de lookahead (elimina el valor de la vela actual)
         # Se obtiene el máximo de las velas anteriores (Resistencia)
         df['Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
@@ -38,30 +41,28 @@ class MomentumBreakout(BaseStrategy):
             return {"signal": 0, "conviction": 0}
         # Calculamos la proporción del volumen actual contra el promedio
         vol_ratio = current_volume / avg_volume
-        # Lógica para la señal de compra
+        # Lógica para la señal de compra (Long)
         if current_close > current_resistance and vol_ratio >= self.vol_multiplier:
-            # Precio rompió la resistencia. Evaluamos la fuerza del volumen para la convicción
-            if vol_ratio >= 3.0:
-                # Volumen masivo (Institucional)
+            # Volumen masivo (Ballena)
+            if vol_ratio >= 4.0:
                 conviction = 9
-            elif vol_ratio >= 2.0:
-                # Volumen muy alto
+            # Volumen muy alto
+            elif vol_ratio >= 3.0:
                 conviction = 7
-            else: 
-                # Volumen normal de ruptura
+            # Volumen normal de ruptura
+            else:
                 conviction = 5
             return {"signal": 1, "conviction": conviction}
-        # Lógica para la señal de venta
+        # Lógica para la señal de venta (Short)
         elif current_close < current_support and vol_ratio >= self.vol_multiplier:
-            # Precio rompió el soporte. Evaluamos la fuerza del volumen para la convicción
-            if vol_ratio >= 3.0:
-                # Volumen masivo (Institucional)
+            # Volumen masivo (Ballena)
+            if vol_ratio >= 4.0:
                 conviction = 9
-            elif vol_ratio >= 2.0:
-                # Volumen muy alto
+            # Volumen muy alto
+            elif vol_ratio >= 3.0:
                 conviction = 7
-            else: 
-                # Volumen normal de ruptura
+            # Volumen normal de ruptura
+            else:
                 conviction = 5
             return {"signal": -1, "conviction": conviction}
         else:

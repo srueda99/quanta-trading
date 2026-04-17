@@ -5,32 +5,42 @@ on:
     branches: [prod]
 
 jobs:
-  # JOB 1 - Detecta si hay cambios que requieran un rebuild
+  # JOB 1 - Enrutador de Cambios (Detecta exactamente qué se modificó)
   changes:
     runs-on: ubuntu-latest
-    # Se exporta la variable para se usada en el JOB 2
+    # Se exportan las variables para ser usadas en el JOB 2
     outputs:
-      src: ${{ steps.filter.outputs.src }}
+      build_stocks: ${{ steps.filter.outputs.build_stocks }}
+      build_crypto: ${{ steps.filter.outputs.build_crypto }}
+      deploy_configs: ${{ steps.filter.outputs.deploy_configs }}
     steps:
+      # Copia el código fuente de GitHub
       - uses: actions/checkout@v3
+      # Detecta los cambios en el código fuente
       - uses: dorny/paths-filter@v2
         id: filter
         with:
           filters: |
-            src:
-              - 'src/**'
-              - 'Dockerfile'
-              - 'requirements.txt'
+            build_stocks:
+              - 'src/Stocks/**'
+              - '!src/Stocks/config*.json'
+            build_crypto:
+              - 'src/Crypto/**'
+              - '!src/Crypto/config*.json'
+            deploy_configs:
+              - 'src/Stocks/config*.json'
+              - 'src/Crypto/config*.json'
+              - 'docker-compose.yaml'
 
-  # JOB 2 - Build y Push
-  build-and-push:
+  # JOB 2A - Build y Push (Bot Stocks)
+  build-stocks:
     # Dependencia del JOB 1
     needs: changes
-    # Se ejecuta si el JOB 1 detecta cambios
-    if: needs.changes.outputs.src == 'true'
+    # Se ejecuta si el JOB 1 detecta cambios en src/Stocks/**
+    if: needs.changes.outputs.build_stocks == 'true'
     runs-on: ubuntu-latest
     steps:
-      # Copia el código fuente
+      # Copia el código fuente de GitHub
       - name: Checkout code
         uses: actions/checkout@v3
       # Configura las credenciales de AWS
@@ -44,42 +54,78 @@ jobs:
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v1
-      # Construye y sube la imagen a ECR
-      - name: Build and push
+      # Construye y envía la imagen a ECR
+      - name: Build and push Stocks
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          ECR_REPOSITORY: quanta-bot
+          ECR_REPOSITORY: quanta-trading
           IMAGE_TAG: ${{ github.sha }}
         run: |
           SHORT_SHA=$(echo $IMAGE_TAG | cut -c1-7)
-          # Build
+          cd src/Stocks
           docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest \
                        -t $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA .
-          # Push
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA
 
-  # JOB 3 - Despliegue
-  deploy:
-    # Dependencia de los JOB 1 y 2
-    needs: [changes, build-and-push]
-    # Se ejecuta si el JOB 2 no tuvo errores
-    if: always() && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+  # JOB 2B - Build y Push (Bot Crypto)
+  build-crypto:
+    # Dependencia del JOB 1
+    needs: changes
+    # Se ejecuta si el JOB 1 detecta cambios en src/Crypto/**
+    if: needs.changes.outputs.build_crypto == 'true'
     runs-on: ubuntu-latest
     steps:
-      # Copia el código fuente
+      # Copia el código fuente de GitHub
+      - name: Checkout code
+        uses: actions/checkout@v3
+      # Configura las credenciales de AWS
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+      # Autenticación en el Docker Registry (ECR)
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+      # Construye y envía la imagen a ECR
+      - name: Build and push Crypto
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: quanta-crypto
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SHORT_SHA=$(echo $IMAGE_TAG | cut -c1-7)
+          cd src/Crypto
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest \
+                       -t $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA
+
+  # JOB 3 - Despliegue Universal
+  deploy:
+    # Dependencias de los JOB 2A y 2B
+    needs: [changes, build-stocks, build-crypto]
+    # Se ejecuta si hubo algún build o si hay modificación en los configs
+    if: always() && (needs.build-stocks.result == 'success' || needs.build-crypto.result == 'success' || needs.changes.outputs.deploy_configs == 'true') && needs.build-stocks.result != 'failure' && needs.build-crypto.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      # Copia el código fuente de GitHub
       - name: Checkout code
         uses: actions/checkout@v3
       # Sube los archivos de configuración a S3
       - name: Upload configs to S3
         run: |
-          aws s3 cp docker-compose.yml s3://${{ secrets.S3_BUCKET_NAME }}/trading-bot/
-          aws s3 cp config.json s3://${{ secrets.S3_BUCKET_NAME }}/trading-bot/
+          aws s3 cp docker-compose.yaml s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/
+          aws s3 cp src/Stocks/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json
+          aws s3 cp src/Crypto/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: us-east-2
-      # La EC2 descarga el contenido y reinicia el servicio
+      # Despliega los bots en la instancia EC2
       - name: AWS SSM Send Command
         run: |
           aws ssm send-command \
@@ -87,12 +133,13 @@ jobs:
             --targets '[{"Key":"InstanceIds","Values":["${{ secrets.INSTANCE_ID }}"]}]' \
             --parameters 'commands=[
                 "cd ~/quanta",
-                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/trading-bot/docker-compose.yml .",
-                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/trading-bot/config.json .",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml .",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json .",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json .",
                 "aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-2.amazonaws.com",
                 "docker-compose pull",
                 "docker-compose up -d",
-                "docker-compose restart alpaca-bot",
+                "docker-compose restart alpaca-bot bybit-bot",
                 "docker image prune -f"
               ]' \
             --region us-east-2

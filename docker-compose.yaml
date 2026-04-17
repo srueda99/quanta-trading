@@ -1,15 +1,29 @@
 version: '3.8'
 
 services:
+  # Bot de trading de acciones
   alpaca-bot:
     # Imagen de Amazon ECR
-    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-bot:latest
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-trading:latest
     container_name: quanta-trading-bot
     restart: always
     env_file:
       - .env
     volumes:
       # Persistencia del reporte de operaciones
-      - ./trade_log.csv:/app/trade_log.csv
+      - ./trading_log.csv:/app/trading_log.csv
       # Reescritura de configuración sin recompilar
-      - ./config.json:/app/config.json
+      - ./config_stocks.json:/app/config.json
+  # Bot de trading de criptomonedas
+  bybit-bot:
+    # Imagen de Amazon ECR
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-crypto:latest
+    container_name: quanta-crypto-bot
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      # Persistencia del reporte de operaciones
+      - ./crypto_log.csv:/app/crypto_log.csv
+      # Reescritura de configuración sin recompilar
+      - ./config_crypto.json:/app/config.json

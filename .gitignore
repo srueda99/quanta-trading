@@ -9,7 +9,8 @@ __pycache__
 *venv*
 
 # Data
-trade_log.csv
+trading_log.csv
+crypto_log.csv
 
 # Terraform
 *.tfvars

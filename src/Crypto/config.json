@@ -1,0 +1,25 @@
+{
+    "trading": {
+        "symbols": [
+            "BTC/USDT",
+            "ETH/USDT",
+            "SOL/USDT"
+        ],
+        "min_conviction_to_trade": 5,
+        "sleep_interval_seconds": 60,
+        "position_sizing": {
+            "base_amount_usd": 10.0
+        }
+    },
+    "strategy_parameters": {
+        "momentum": {
+            "lookback": 20,
+            "vol_multiplier": 2.5
+        }
+    },
+    "risk_management": {
+        "stop_loss_pct": -0.015,
+        "trailing_activation_pct": 0.02,
+        "trailing_distance_pct": 0.008
+    }
+}

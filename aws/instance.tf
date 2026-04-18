@@ -62,8 +62,8 @@ resource "aws_instance" "quanta_server" {
   instance_market_options {
     market_type = "spot"
     spot_options {
-      max_price = "0.0104"
-      spot_instance_type = "persistent"
+      max_price                      = "0.0104"
+      spot_instance_type             = "persistent"
       instance_interruption_behavior = "stop"
     }
   }

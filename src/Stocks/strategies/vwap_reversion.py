@@ -10,6 +10,17 @@ class VWAPReversion(BaseStrategy):
 
     # FUNCTION - Calcula la línea del VWAP usando Pandas
     def calculate_vwap(self, df):
+        today_utc = pd.Timestamp.now(tz='UTC').normalize()
+        session_open = today_utc + pd.Timedelta(hours=14, minutes=30)    
+        # Si el índice tiene timezone, filtra directamente
+        if df.index.tz is not None:
+            df = df[df.index >= session_open].copy()
+        else:
+            # Si viene sin timezone, convierte primero
+            df = df[pd.to_datetime(df.index).tz_localize('UTC') >= session_open].copy()
+        # Si no hay datos de hoy, retorna vacío
+        if df.empty:
+            return df
         # Se calcula el Precio Típico
         df.loc[:, 'Typical_Price'] = (df['high'] + df['low'] + df['close']) / 3
         # Se calcula el Numerador: Precio Típico * Volumen
@@ -25,6 +36,8 @@ class VWAPReversion(BaseStrategy):
     def generate_signal(self, df):
         # Se obtienen los cálculos del VWAP
         df = self.calculate_vwap(df)
+        if df.empty:
+            return {"signal": 0, "conviction": 0}
         # Se toma el último precio y el último VWAP calculado
         current_price = df['close'].iloc[-1]
         current_vwap = df['VWAP'].iloc[-1]

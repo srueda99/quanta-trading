@@ -27,7 +27,8 @@
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
         "position_sizing": {
-            "base_amount_usd": 5.0
+            "base_amount_usd": 5.0,
+            "max_amount_usd": 20.0
         }
     },
     "strategy_parameters": {

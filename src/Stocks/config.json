@@ -66,9 +66,11 @@
         ],
         "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
+        "max_open_positions": 10,
         "timeframe": "1m",
         "position_sizing": {
-            "base_amount_usd": 5.0
+            "base_amount_usd": 5.0,
+            "max_amount_usd": 20.0
         }
     },
     "strategy_parameters": {

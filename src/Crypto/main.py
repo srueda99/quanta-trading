@@ -65,8 +65,13 @@ class CryptoOrchestrator:
     def execute_order(self, symbol, side, score, notes=""):
         # Obtiene el monto base del JSON (en USDT)
         base_amount_usdt = self.config['trading']['position_sizing']['base_amount_usd']
-        # Calcula la cantidad a invertir
-        investment_amount = round(base_amount_usdt * (abs(score) / self.min_conviction), 2)
+        # Obtiene el monto máximo del JSON (en USD)
+        max_amount = self.config['trading']['position_sizing']['max_amount_usd']
+        # Calcula la inversión dinámica basada en la convicción
+        investment_amount = round(base_amount * (abs(score) / self.min_conviction), 2)
+        # Limita la inversión al monto máximo
+        if investment_amount > max_amount:
+            investment_amount = max_amount
         # Envía la orden a la API de Bybit
         try:
             # Se calcula la cantidad del activo a comprar
@@ -92,6 +97,7 @@ class CryptoOrchestrator:
         try:
             # Obtiene todas las posiciones de futuros
             positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
+            open_positions = len(positions)
             # Filtra para obtener solo posiciones abiertas (donde contracts > 0)
             open_positions = [p for p in positions if float(p['contracts']) > 0]
             # Obtiene los límites de riesgo del JSON
@@ -120,24 +126,25 @@ class CryptoOrchestrator:
                 # Lógica de Stop Loss (SL)
                 if current_pnl_pct <= sl_limit:
                     print(f"🛡️   STOP LOSS ACTIVADO: {symbol} [{current_pnl_str}].")
-                    self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="SL")
+                    await self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="SL")
                     continue
                 # Lógica de Trailing Stop (TS)
                 if max_pnl >= ts_activation:
                     if (max_pnl - current_pnl_pct) >= ts_distance:
                         print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{current_pnl_str}]")
-                        self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="TS")
+                        await self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="TS")
         except Exception as e:
             print(f"⚠️   Error gestionando posiciones abiertas: {e}")
+        return open_positions
 
     # FUNCTION - Cierra una posición
-    def close_position(self, symbol, current_side, qty, pnl_str="", pnl_usd_str="", notes=""):
+    async def close_position(self, symbol, current_side, qty, pnl_str="", pnl_usd_str="", notes=""):
         try:
             # Para cerrar una posición, se hace una orden contraria (reduce-only)
             close_side = 'sell' if current_side == 'long' else 'buy'
             # Se asegura que sea un cierre y no una nueva posición
             params = {'reduceOnly': True}
-            self.account.exchange.create_market_order(symbol, close_side, qty, params=params)
+            await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
             # Se registra la orden en el archivo CSV
             self.log_trade(symbol, "CLOSE", qty, "N/A", pnl=pnl_str, pnl_usd=pnl_usd_str, notes=notes)
             print(f"✅  Posición de {symbol} cerrada exitosamente.")
@@ -176,25 +183,40 @@ class CryptoOrchestrator:
     async def run_cycle(self):
         print("\n" + "="*50)
         print(f"\n🚀  INICIANDO CICLO DE MERCADO CRIPTO [{time.strftime('%X')}]\n")
-        # Gestiona las posiciones abiertas para riesgo
-        await self.manage_open_positions()
-        # Obtiene las posiciones abiertas para sobreexposición
-        try:
-            positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
-            open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
-        except Exception as e:
-            print(f"⚠️  No se pudieron obtener las posiciones: {e}")
-            open_symbols = []
-        # Itera sobre los símbolos y ejecuta el análisis individual
-        # crypto_tasks = [self.analyze_single_crypto(sym, open_symbols) for sym in self.symbols]
-        # await asyncio.gather(*crypto_tasks)
-        for sym in self.symbols:
-            await self.analyze_single_crypto(sym, open_symbols)
-            if self.account.testnet:
-                await asyncio.sleep(0.1)
+        # Gestiona el límite de posiciones abiertas
+        open_positions = 0
+        max_open_positions = 10
+        for attempt in range(3):
+            try:
+                # Gestiona las posiciones abiertas para riesgo
+                open_positions = await self.manage_open_positions()
+                # Obtiene las posiciones abiertas para sobreexposición
+                try:
+                    positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
+                    open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                except Exception as e:
+                    print(f"⚠️  No se pudieron obtener las posiciones: {e}")
+                    open_symbols = []
+                # Si se alcanza el límite de posiciones abiertas, se pausa el análisis de nuevas oportunidades
+                if open_positions >= max_open_positions:
+                    print(f"⚠️  Se alcanzó el límite de {max_open_positions} posiciones abiertas.")
+                    print(f"⏳  El bot se concentrará en gestionar las posiciones abiertas.\n")
+                    continue
+                # Itera sobre los símbolos y ejecuta el análisis individual
+                for sym in self.symbols:
+                    await self.analyze_single_crypto(sym, open_symbols)
+                    if self.account.testnet:
+                        await asyncio.sleep(0.1)
+                break
+            except Exception as e:
+                wait = 2 ** attempt * 30
+                print(f"⚠️  Error en el ciclo: {e}")
+                print(f"⏳  Reintentando en {wait} segundos...")
+                await asyncio.sleep(wait)
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
         print("\n" + "="*50)
 
+# FUNCTION - Main
 async def main():
     bot = CryptoOrchestrator(config_path="config.json")
     bot.account.account_details()

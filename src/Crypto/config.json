@@ -1,6 +1,8 @@
 {
     "trading": {
         "symbols": [
+            "BTC/USDT:USDT",
+            "ETH/USDT:USDT",
             "SOL/USDT:USDT",
             "ADA/USDT:USDT",
             "DOT/USDT:USDT",
@@ -26,20 +28,49 @@
         "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
+        "max_open_positions": 7,
+        "cooldown_minutes": 60,
         "position_sizing": {
-            "base_amount_usd": 5.0,
-            "max_amount_usd": 20.0
+            "risk_pct_per_trade": 0.01
         }
     },
     "strategy_parameters": {
-        "momentum": {
+        "momentum_pullback": {
             "lookback": 20,
-            "vol_multiplier": 2.5
+            "rsi_window": 14,
+            "rsi_max": 85,
+            "rsi_min": 30,
+            "pullback_tolerance": 0.005
+        },
+        "bollinger_reversion": {
+            "window": 20,
+            "std_dev": 2.0,
+            "rsi_window": 14,
+            "rsi_oversold": 30,
+            "rsi_overbought": 70
+        },
+        "atr_filter": {
+            "window": 14,
+            "min_atr_pct": 0.005,
+            "max_atr_pct": 0.05
+        },
+        "ema_trend": {
+            "window": 200,
+            "min_slope_pct": 0.001,
+            "slope_lookback": 5
+        },
+        "regime": {
+            "vol_window": 20,
+            "rvol_expansion": 1.5,
+            "rvol_compression": 1.0,
+            "index": -2
         }
     },
     "risk_management": {
-        "stop_loss_pct": -0.015,
+        "sl_atr_multiplier": 1.5,
         "trailing_activation_pct": 0.02,
-        "trailing_distance_pct": 0.008
+        "trailing_distance_pct": 0.008,
+        "daily_loss_limit_pct": 0.05,
+        "max_consecutive_losses": 5
     }
 }

@@ -1,71 +1,84 @@
 import pandas as pd
+import numpy as np
 from .base_strategy import BaseStrategy
 
 class MomentumBreakout(BaseStrategy):
-    # FUNCTION - De inicio para establecer los indicadores
-    def __init__(self, symbol, lookback=20, vol_multiplier=2.5):
+    """
+    Estrategia de ruptura de momentum con pullback.
+    Cuando el precio rompe una resistencia o soporte con fuerza,
+    se espera que continúe esa tendencia.
+    """
+    # FUNCTION - Inicializa la estrategia
+    def __init__(self, symbol, lookback=20, rsi_window=14, rsi_max=85, rsi_min=30, pullback_tolerance=0.005):
         super().__init__(symbol)
-        # lookback es el número de velas previas para calcular el máximo/mínimo, por defecto en 20 velas
         self.lookback = lookback
-        # vol_multiplier es el aumento base de volumen requerido para confirmar la ruptura (150% más)
-        self.vol_multiplier = vol_multiplier
+        self.rsi_window = rsi_window
+        self.rsi_max = rsi_max
+        self.rsi_min = rsi_min
+        self.pullback_tolerance = pullback_tolerance
 
-    # FUNCTION - Calcula los niveles de resistencia, soporte y volumen promedio
+    # FUNCTION - Calcula los indicadores necesarios para la estrategia
     def calculate_indicators(self, df):
+        # Se copia el DataFrame para no modificar el original
         df = df.copy(deep=True)
-        # Parsea los datos a float de forma vectorizada
-        cols_to_float = ['high', 'low', 'close', 'volume']
-        df.loc[:, cols_to_float] = df[cols_to_float].astype(float)
-        # El shift(1) se usa para evitar sesgo de lookahead (elimina el valor de la vela actual)
-        # Se obtiene el máximo de las velas anteriores (Resistencia)
-        df.loc[:, 'Resistance'] = df['high'].rolling(window=self.lookback).max().shift(1)
-        # Se obtiene el mínimo de las velas anteriores (Soporte)
-        df.loc[:, 'Support'] = df['low'].rolling(window=self.lookback).min().shift(1)
-        # Se obtiene el volumen promedio de las velas anteriores
-        df.loc[:, 'Avg_Volume'] = df['volume'].rolling(window=self.lookback).mean().shift(1)
-        # Se retorna el DataFrame con los indicadores calculados
+        # Calcula la resistencia y el soporte
+        resistance = df['high'].rolling(window=self.lookback).max().shift(1)
+        support = df['low'].rolling(window=self.lookback).min().shift(1)
+        # Obtiene el RSI
+        delta = df['close'].diff()
+        gain = delta.where(delta > 0, 0.0)
+        loss = -delta.where(delta < 0, 0.0)
+        avg_gain = gain.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        rs = avg_gain / np.where(avg_loss == 0, 1e-10, avg_loss)
+        rsi = 100 - (100 / (1 + rs))
+        # Se asignan los indicadores al DataFrame
+        df = df.assign(Resistance=resistance, Support=support, RSI=rsi)
         return df
 
-    # FUNCTION - Genera la señal matemática de ruptura con nivel de convicción
-    def generate_signal(self, df):
-        # Se obtienen los cálculos de indicadores
+    # FUNCTION - Genera la señal de compra o venta
+    def generate_signal(self, df, allowed_direction):
         df = self.calculate_indicators(df)
-        # Extrae los datos de la vela actual (la última fila del DataFrame)
-        current_close = df['close'].iloc[-2]
-        current_volume = df['volume'].iloc[-2]
-        # Extrae los niveles del mercado en este preciso momento
+        # Obtiene los valores actuales
+        current_close    = df['close'].iloc[-2]
+        prev_close       = df['close'].iloc[-3]
         current_resistance = df['Resistance'].iloc[-2]
-        current_support = df['Support'].iloc[-2]
-        avg_volume = df['Avg_Volume'].iloc[-2]
-        # Emite señal de espera si no hay datos suficientes o el volumen promedio es 0 (evita division por cero)
-        if pd.isna(current_resistance) or pd.isna(avg_volume) or avg_volume == 0:
+        current_support    = df['Support'].iloc[-2]
+        current_rsi      = df['RSI'].iloc[-2]
+        # Verifica si hay datos suficientes
+        if pd.isna(current_resistance) or pd.isna(current_rsi):
             return {"signal": 0, "conviction": 0}
-        # Calculamos la proporción del volumen actual contra el promedio
-        vol_ratio = current_volume / avg_volume
-        # Lógica para la señal de compra (Long)
-        if current_close > current_resistance and vol_ratio >= self.vol_multiplier:
-            # Volumen masivo (Ballena)
-            if vol_ratio >= 4.0:
-                conviction = 9
-            # Volumen muy alto
-            elif vol_ratio >= 3.0:
-                conviction = 7
-            # Volumen normal de ruptura
-            else:
-                conviction = 5
-            return {"signal": 1, "conviction": conviction}
-        # Lógica para la señal de venta (Short)
-        elif current_close < current_support and vol_ratio >= self.vol_multiplier:
-            # Volumen masivo (Ballena)
-            if vol_ratio >= 4.0:
-                conviction = 9
-            # Volumen muy alto
-            elif vol_ratio >= 3.0:
-                conviction = 7
-            # Volumen normal de ruptura
-            else:
-                conviction = 5
-            return {"signal": -1, "conviction": conviction}
-        else:
-            # No hay ruptura o falta volumen para confirmarla -> ESPERAR
-            return {"signal": 0, "conviction": 0}
+        # Calcula el RSI mínimo para short
+        rsi_min_for_short = max(100 - self.rsi_max, self.rsi_min)
+        # Lógica de compra LONG
+        if allowed_direction == "LONG":
+            recent_closes      = df['close'].iloc[-5:-2]
+            breakout_confirmed = (recent_closes > current_resistance).any()
+            in_pullback_zone   = current_close <= current_resistance * (1 + self.pullback_tolerance)
+            is_cool            = current_rsi < self.rsi_max
+            # Se genera la señal con su convicción
+            if breakout_confirmed and in_pullback_zone and is_cool:
+                if current_rsi <= 65:
+                    conviction = 9
+                elif current_rsi < 70:
+                    conviction = 7
+                else:
+                    conviction = 5
+                return {"signal": 1, "conviction": conviction}
+        # Lógica de venta SHORT
+        elif allowed_direction == "SHORT":
+            recent_closes      = df['close'].iloc[-5:-2]
+            breakdown_confirmed = (recent_closes < current_support).any()
+            in_pullback_zone    = current_close >= current_support * (1 - self.pullback_tolerance)
+            is_cool             = current_rsi > rsi_min_for_short
+            # Se genera la señal con su convicción
+            if breakdown_confirmed and in_pullback_zone and is_cool:
+                if current_rsi >= 40:
+                    conviction = 9
+                elif current_rsi > 35:
+                    conviction = 7
+                else:
+                    conviction = 5
+                return {"signal": -1, "conviction": conviction}
+        # Ninguna condición se cumplió
+        return {"signal": 0, "conviction": 0}

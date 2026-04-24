@@ -139,7 +139,7 @@ jobs:
                 "aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-2.amazonaws.com",
                 "docker-compose pull",
                 "docker-compose up -d",
-                "docker-compose restart alpaca-bot bybit-bot",
+                "docker-compose restart bybit-bot",
                 "docker image prune -f"
               ]' \
             --region us-east-2

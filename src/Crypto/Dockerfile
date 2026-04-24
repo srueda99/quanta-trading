@@ -16,5 +16,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Se copia el resto del código
 COPY . .
+# Healthcheck para verificar que el bot está vivo
+HEALTHCHECK --interval=120s --timeout=10s --retries=3 \
+    CMD python3 -c "import os,time; exit(0 if os.path.exists('/app/heartbeat.txt') and (time.time() - os.path.getmtime('/app/heartbeat.txt')) < 300 else 1)"
 # Comando para ejecutar el bot
 CMD ["python3", "main.py"]

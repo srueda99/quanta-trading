@@ -1,41 +1,65 @@
 import asyncio
+import argparse
 import time
 import json
 import csv
 import os
-from datetime import datetime
+from datetime import datetime, UTC
 from account import Account
 from monitor import Monitor
-# Importa la estrategia de Momentum
+# Importa los microservicios
+from core.market_analyzer import MarketAnalyzer
+from core.state_manager import StateManager
+from core.risk_manager import RiskManager
+from core.circuit_breaker import CircuitBreaker
+from core.notifier import Notifier
+# Importa las estrategias
 from strategies.momentum_breakout import MomentumBreakout
+from strategies.bollinger import BollingerReversion
 
 class CryptoOrchestrator:
+    """
+    El cerebro del bot, se encarga de orquestar todos los microservicios y estrategias.
+    """
     # FUNCTION - Inicializa el orquestador
-    def __init__(self, config_path="config.json"):
-        # Se carga la configuración completa desde el JSON
+    def __init__(self, config_path="config.json", csv_path="crypto_log.csv", debug=False):
+        # Carga de Configuración del JSON
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
         self.min_conviction = self.config['trading']['min_conviction_to_trade']
         self.sleep_interval = self.config['trading']['sleep_interval_seconds']
         self.timeframe = self.config['trading']['timeframe']
-        # Se inicializan las conexiones
+        self.max_open_positions = self.config['trading']['max_open_positions']
+        # Abre la conexión al exchange
         self.account = Account()
-        # Se pasa el ID del exchange y las keys al monitor
-        self.monitor = Monitor('bybit', self.account.api_key, self.account.secret_key, self.account.testnet)
-        # Se extraen los parámetros de Momentum
-        params_mom = self.config['strategy_parameters']['momentum']
-        # Diccionario en memoria para rastrear el punto máximo de ganancia
-        self.highest_pnl = {}
-        # Se instancian las estrategias
+        # Instancia la clase de Monitor
+        self.monitor = Monitor(self.account.exchange)
+        # Instancia los Microservicios Core
+        self.analyzer = MarketAnalyzer(self.config)
+        self.state = StateManager(self.config)
+        self.risk = RiskManager(self.config)
+        self.circuit_breaker = CircuitBreaker(self.config)
+        self.notifier = Notifier()
+        # Instancia las Estrategias
+        p_mom = self.config['strategy_parameters']['momentum_pullback']
+        p_boll = self.config['strategy_parameters']['bollinger_reversion']
         self.momentum_strats = {
-            sym: MomentumBreakout(sym, lookback=params_mom['lookback'], vol_multiplier=params_mom['vol_multiplier']) 
+            sym: MomentumBreakout(sym, lookback=p_mom['lookback'], rsi_window=p_mom['rsi_window'], rsi_max=p_mom['rsi_max'], rsi_min=p_mom['rsi_min'], pullback_tolerance=p_mom['pullback_tolerance']) 
             for sym in self.symbols
         }
-        # Se prepara el archivo CSV
-        self.csv_file = "crypto_log.csv"
+        self.bollinger_strats = {
+            sym: BollingerReversion(sym, window=p_boll['window'], std_dev=p_boll['std_dev'], 
+                                    rsi_window=p_boll['rsi_window'], rsi_oversold=p_boll['rsi_oversold'], 
+                                    rsi_overbought=p_boll['rsi_overbought']) 
+            for sym in self.symbols
+        }
+        # Crea el CSV para el análisis y monitoreo
+        self.csv_file = csv_path
         self.init_csv_log()
+        # Heartbeat para Docker healthcheck
+        self.heartbeat_file = "heartbeat.txt"
 
-    # FUNCTION - Carga la configuración
+    # FUNCTION - Carga el archivo de configuración
     def load_config(self, path):
         try:
             with open(path, 'r') as file:
@@ -44,188 +68,342 @@ class CryptoOrchestrator:
             print(f"❌  Error crítico: No se pudo cargar {path}. Detalles: {e}")
             exit(1)
 
-    # FUNCTION - Inicializa el archivo CSV
+    # FUNCTION - Inicializa el CSV para el análisis y visualización de datos
     def init_csv_log(self):
         if not os.path.exists(self.csv_file):
             with open(self.csv_file, mode='w', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow(["Timestamp", "Symbol", "Side", "Quantity", "Strategy_Score", "PnL_Pct", "PnL_USD", "Notes"])
+                writer.writerow(["Timestamp", "Symbol", "Side", "Quantity", "Entry_Price", "Fill_Price", 
+                                 "SL_Price", "Slippage_Pct", "Strategy_Score", "PnL_Pct", "PnL_USD", "Notes"])
 
-    # FUNCTION - Registra la operación
-    def log_trade(self, symbol, side, qty, score, pnl="", pnl_usd="", notes=""):
+    # FUNCTION - Registra una operación en el CSV
+    def log_trade(self, symbol, side, qty, score, entry_price="", fill_price="", sl_price="", 
+                  slippage="", pnl="", pnl_usd="", notes=""):
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         try:
             with open(self.csv_file, mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([timestamp, symbol, side, qty, score, pnl, pnl_usd, notes])
+                writer.writerow([timestamp, symbol, side, qty, entry_price, fill_price, 
+                                 sl_price, slippage, score, pnl, pnl_usd, notes])
         except Exception as e:
-            print(f"⚠️  Error escribiendo en log: {e}")
+            print(f"❌  Error escribiendo en log: {e}")
+
+    # FUNCTION - Escribe el archivo de heartbeat para Docker healthcheck
+    def _write_heartbeat(self):
+        try:
+            with open(self.heartbeat_file, 'w') as f:
+                f.write(str(time.time()))
+        except Exception:
+            pass
+
+    # FUNCTION - Obtiene el capital disponible tras cada ciclo
+    async def _fetch_available_capital(self):
+        try:
+            balance = await asyncio.to_thread(self.account.exchange.fetch_balance, {'type': 'unified'})
+            try:
+                raw_info = balance['info']['result']['list'][0]
+                return float(raw_info.get('totalAvailableBalance', 0.0))
+            except (KeyError, IndexError):
+                usdt = balance.get('USDT', {})
+                return float(usdt.get('free') or 0.0)
+        except Exception as e:
+            print(f"❌  Error obteniendo balance: {e}")
+            return 0.0
 
     # FUNCTION - Ejecuta la orden
-    def execute_order(self, symbol, side, score, notes=""):
-        # Obtiene el monto base del JSON (en USDT)
-        base_amount_usdt = self.config['trading']['position_sizing']['base_amount_usd']
-        # Obtiene el monto máximo del JSON (en USD)
-        max_amount = self.config['trading']['position_sizing']['max_amount_usd']
-        # Calcula la inversión dinámica basada en la convicción
-        investment_amount = round(base_amount * (abs(score) / self.min_conviction), 2)
-        # Limita la inversión al monto máximo
-        if investment_amount > max_amount:
-            investment_amount = max_amount
-        # Envía la orden a la API de Bybit
+    async def execute_order(self, symbol, side, score, current_price, atr, available_capital, notes=""):
         try:
-            # Se calcula la cantidad del activo a comprar
-            ticker = self.account.exchange.fetch_ticker(symbol)
-            current_price = ticker['last']
-            quantity = investment_amount / current_price
-            # Verifica cantidad de decimales permitidos para esa moneda
+            # Obtiene los valores de entrada con RiskManager
+            conviction = abs(score)
+            quantity, sl_price = self.risk.calculate_entry_params(
+                side, current_price, atr, available_capital, conviction
+            )
+            # Verifica si la cantidad es 0
+            if quantity == 0: 
+                print(f"🚧  {symbol}: Position sizing retornó 0. Abortando.")
+                return
+            # Formateo de Precisión de CCXT
+            formatted_qty = await asyncio.to_thread(self.account.exchange.amount_to_precision, symbol, quantity)
+            formatted_sl = await asyncio.to_thread(self.account.exchange.price_to_precision, symbol, sl_price)
+            # Verifica el mínimo de inversión permitido
             market = self.account.exchange.market(symbol)
-            amount_precision = market['precision']['amount']
-            # Formatea la cantidad según los decimales permitidos
-            formatted_qty = self.account.exchange.amount_to_precision(symbol, quantity)
-            # Envía la orden a Bybit vía CCXT
-            print(f"🚀  ENVIANDO ORDEN: {side} {formatted_qty} de {symbol} (${investment_amount} USDT) (Score: {score})")
-            order = self.account.exchange.create_market_order(symbol, side, formatted_qty)
-            # Guarda el registro
-            self.log_trade(symbol, side.upper(), formatted_qty, score, notes=notes)
-            print("✅  Orden registrada en crypto_log.csv")
-        except Exception as e:
-            print(f"❌  Error ejecutando orden para {symbol}: {e}")
+            min_qty = market['limits']['amount']['min']
+            if float(formatted_qty) < min_qty:
+                print(f"⚠️  Cantidad calculada ({formatted_qty}) menor al mínimo ({min_qty}). Ajustando...")
+                formatted_qty = await asyncio.to_thread(self.account.exchange.amount_to_precision, symbol, min_qty)
+                # Verifica si es seguro entrar con la cantidad mínima
+                sl_distance_usd = abs(current_price - sl_price)
+                projected_loss = float(formatted_qty) * sl_distance_usd
+                max_loss_pct =  available_capital * self.risk.risk_pct
+                # Si la pérdida proyectada es mayor al máximo permitido, se aborta la orden
+                if projected_loss > max_loss_pct:
+                    print(f"🚧  {symbol}: Pérdida proyectada ({projected_loss}) mayor al máximo permitido ({max_loss_pct}). Abortando.")
+                    return             
+            # Verificación de margen antes de enviar
+            if not self.risk.verify_margin(float(formatted_qty), current_price, available_capital):
+                print(f"🚧  {symbol}: Margen insuficiente para la posición calculada. Abortando.")
+                return
 
-    # FUNCTION - Gestión de Riesgo (TS/SL)
-    async def manage_open_positions(self):
+            # Parámetros del Stop Loss del exchange
+            params = {
+                'stopLoss': formatted_sl,
+                'positionIdx': 0 
+            }
+            print(f"🔥  ENVIANDO ORDEN: {side.upper()} {formatted_qty} de {symbol} | SL en: {formatted_sl} (Score: {score})")
+            # Ejecución en Bybit
+            order = await asyncio.to_thread(
+                self.account.exchange.create_market_order, symbol, side, formatted_qty, params=params
+            )
+            # Verificación del Fill
+            fill_price, slippage_pct = self._verify_fill(order, current_price, symbol)
+            # Registro en StateManager
+            actual_entry = fill_price or current_price
+            entry_atr_distance_pct = abs(actual_entry - sl_price) / actual_entry
+            self.state.register_trade(
+                symbol=symbol, 
+                side=side, 
+                entry_price=actual_entry, 
+                quantity=float(formatted_qty), 
+                strategy=notes,
+                entry_atr_distance_pct=entry_atr_distance_pct
+            )
+            # Registro en el CSV
+            self.log_trade(symbol, side.upper(), formatted_qty, score, 
+                          entry_price=f"{current_price:.4f}", 
+                          fill_price=f"{fill_price:.4f}" if fill_price else "N/A",
+                          sl_price=formatted_sl,
+                          slippage=f"{slippage_pct:.4f}%" if slippage_pct is not None else "N/A",
+                          notes=notes)
+            # Notifica por Telegram
+            self.notifier.trade_alert(symbol, side, formatted_qty, fill_price or current_price, notes)
+            print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
+        except Exception as e:
+            error_msg = f"❌  Error ejecutando orden para {symbol}: {e}"
+            print(error_msg)
+            self.notifier.error_alert(error_msg)
+
+    # FUNCTION - Verifica que la orden se haya ejecutado correctamente del lado del exchange
+    def _verify_fill(self, order, expected_price, symbol):
         try:
-            # Obtiene todas las posiciones de futuros
-            positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
-            open_positions = len(positions)
-            # Filtra para obtener solo posiciones abiertas (donde contracts > 0)
-            open_positions = [p for p in positions if float(p['contracts']) > 0]
-            # Obtiene los límites de riesgo del JSON
-            sl_limit = self.config['risk_management']['stop_loss_pct']
-            ts_activation = self.config['risk_management']['trailing_activation_pct']
-            ts_distance = self.config['risk_management']['trailing_distance_pct']
-            # Limpia de la memoria los símbolos que ya no están en el portafolio
-            pos_symbols = [p['symbol'] for p in open_positions]
-            self.highest_pnl = {sym: val for sym, val in self.highest_pnl.items() if sym in pos_symbols}
-            # Itera sobre las posiciones abiertas
-            for position in open_positions:
+            # Se obtiene el estado de la orden
+            status = order.get('status', 'unknown')
+            # Se verifica que la orden se haya ejecutado correctamente
+            if status not in ('closed', 'filled'):
+                print(f"⚠️  {symbol}: Orden no confirmada como filled. Status: {status}")
+            # Se obtiene el precio de ejecución
+            fill_price = float(order.get('average') or order.get('price') or 0)
+            # Se verifica que el precio de ejecución sea válido
+            if fill_price > 0 and expected_price > 0:
+                slippage_pct = abs(fill_price - expected_price) / expected_price * 100
+                if slippage_pct > 0.5:
+                    print(f"⚠️  {symbol}: Slippage elevado: {slippage_pct:.4f}% (Esperado: {expected_price}, Real: {fill_price})")
+                return fill_price, slippage_pct
+            return fill_price, 0.0
+        except Exception as e:
+            print(f"❌  {symbol}: No se pudo verificar el fill: {e}")
+            return None, None
+
+    # FUNCTION - Gestiona las posiciones abiertas
+    async def manage_open_positions(self, positions):
+        # Itera sobre cada posición
+        open_positions = [p for p in positions if float(p['contracts']) > 0]
+        for position in open_positions:
+            try:
+                # Obtiene los datos de la posición
                 symbol = position['symbol']
                 current_pnl_usd = float(position.get('unrealizedPnl') or 0.0)
                 current_pnl_pct = float(position.get('percentage') or 0.0) / 100
                 current_pnl_str = f"{current_pnl_pct*100:.2f}%"
                 current_pnl_usd_str = f"${current_pnl_usd:.2f}"
-                # Side de la posición ('LONG' o 'SHORT')
                 pos_side = position['side']
                 qty = position['contracts']
-                # Actualiza el máximo histórico de ganancia
-                if symbol not in self.highest_pnl:
-                    self.highest_pnl[symbol] = current_pnl_pct
-                elif current_pnl_pct > self.highest_pnl[symbol]:
-                    self.highest_pnl[symbol] = current_pnl_pct
-                max_pnl = self.highest_pnl[symbol]
-                # Lógica de Stop Loss (SL)
-                if current_pnl_pct <= sl_limit:
-                    print(f"🛡️   STOP LOSS ACTIVADO: {symbol} [{current_pnl_str}].")
-                    await self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="SL")
-                    continue
-                # Lógica de Trailing Stop (TS)
-                if max_pnl >= ts_activation:
-                    if (max_pnl - current_pnl_pct) >= ts_distance:
-                        print(f"📈  TRAILING STOP ACTIVADO: {symbol} [{current_pnl_str}]")
-                        await self.close_position(symbol, pos_side, qty, pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, notes="TS")
-        except Exception as e:
-            print(f"⚠️   Error gestionando posiciones abiertas: {e}")
-        return open_positions
+                entry_price = float(position.get('entryPrice') or 0.0)
+                # Actualiza la marca de agua
+                max_pnl = self.state.update_highest_pnl(symbol, current_pnl_pct)
+                # RiskManager audita si hay que cerrar la posición
+                exit_reason = self.risk.evaluate_exit_conditions(
+                    current_pnl_pct=current_pnl_pct,
+                    max_pnl_pct=max_pnl,
+                    side=pos_side,
+                    entry_price=entry_price,
+                    mark_price=float(position.get('markPrice') or 0.0),
+                    entry_atr_distance_pct=self.state.get_entry_atr_distance(symbol)
+                )
+                # El Orquestador ejecuta el cierre si recibe una razón
+                if exit_reason:
+                    print(f"🧯  CIERRE INICIADO: {symbol} [{current_pnl_str}] Motivo: {exit_reason}")
+                    await self.close_position(symbol, pos_side, qty, 
+                                            pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, 
+                                            notes=exit_reason)
+                    # Se activa el cooldown si la posición se cerró por Stop Loss
+                    is_loss = exit_reason == "SL_FALLBACK"
+                    if is_loss:
+                        self.state.trigger_cooldown(symbol)
+                        self.circuit_breaker.record_trade_result(current_pnl_usd)
+                    else:
+                        self.circuit_breaker.record_trade_result(current_pnl_usd)
+            except Exception as e:
+                print(f"❌  Error gestionando posición de {position.get('symbol', '?')}: {e}")
+        # Retorna el número de posiciones abiertas         
+        return len(open_positions)
 
     # FUNCTION - Cierra una posición
     async def close_position(self, symbol, current_side, qty, pnl_str="", pnl_usd_str="", notes=""):
         try:
-            # Para cerrar una posición, se hace una orden contraria (reduce-only)
-            close_side = 'sell' if current_side == 'long' else 'buy'
-            # Se asegura que sea un cierre y no una nueva posición
+            # Determina la dirección de cierre
+            close_side = 'sell' if current_side.lower() == 'long' else 'buy'
             params = {'reduceOnly': True}
-            await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
-            # Se registra la orden en el archivo CSV
+            # Ejecuta la orden de cierre
+            order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
             self.log_trade(symbol, "CLOSE", qty, "N/A", pnl=pnl_str, pnl_usd=pnl_usd_str, notes=notes)
+            self.notifier.trade_alert(symbol, f"CLOSE ({notes})", qty, 0, notes)
             print(f"✅  Posición de {symbol} cerrada exitosamente.")
-            # Se elimina el símbolo del diccionario de máximos históricos
-            if symbol in self.highest_pnl:
-                del self.highest_pnl[symbol]
+            # Limpieza del estado local (sin cooldown automático — el orquestador decide)
+            self.state.close_position(symbol, trigger_cooldown=False)
         except Exception as e:
-            print(f"❌  Error cerrando posición de {symbol}: {e}")
+            error_msg = f"❌  Error cerrando posición de {symbol}: {e}"
+            print(error_msg)
+            self.notifier.error_alert(error_msg)
 
-    # FUNCTION - Analiza criptomonedas individuales
-    async def analyze_single_crypto(self, symbol, open_symbols):
-        # Filtro de sobreexposición
-        if symbol in open_symbols:
-            print(f"🔒  {symbol} ya tiene una posición abierta. Omitiendo análisis.")
+    # FUNCTION - Analiza la moneda y direcciona según corresponde
+    async def analyze_single_crypto(self, symbol, open_symbols, available_capital, debug=False):
+        if debug:
+            print(f"🔍  Empezando análisis de {symbol}...\n")
+        # Filtros Rápidos (Sobreexposición y Cooldown)
+        if symbol in open_symbols: 
+            if debug:
+                print(f"🔒  {symbol} ya está abierto.")
             return
-        # Se obtiene la cotización
+        if self.state.is_on_cooldown(symbol): 
+            if debug:
+                print(f"🥶  {symbol} está en cooldown.")
+            return
+        # Extracción de Datos con Monitor
         df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe=self.timeframe)
-        if df.empty: return
-        # Generación de señal de Momentum
-        momentum_signal = self.momentum_strats[symbol].generate_signal(df)
-        total_result = momentum_signal['signal'] * momentum_signal['conviction']
-        # Imprime el veredicto solo si es distinto a 0
+        if df.empty: 
+            if debug:
+                print(f"⚠️  {symbol} no tiene datos en su DataFrame.")
+            return
+        # Analiza el mercado con el MarketAnalyzer
+        market_state = self.analyzer.evaluate_market(df)
+        regime = market_state.get('regime')
+        if regime == "SKIP": 
+            reason = market_state.get('reason')
+            if debug:
+                print(f"⏭️  {symbol} - SKIP.")
+                print(f"   {symbol} - {reason}\n")
+            return
+        direction = market_state.get('allowed_direction')
+        current_price = market_state.get('close')
+        current_atr = market_state.get('atr')
+        # Direcciona la orden a la estrategia correspondiente
+        total_result = 0
+        notes = ""
+        if regime == "MOMENTUM":
+            signal_data = self.momentum_strats[symbol].generate_signal(df, direction)
+            total_result = signal_data['signal'] * signal_data['conviction']
+            notes = "Momentum Breakout"
+        elif regime == "BOLLINGER":
+            signal_data = self.bollinger_strats[symbol].generate_signal(df, direction)
+            total_result = signal_data['signal'] * signal_data['conviction']
+            notes = "Bollinger Reversion"
+        # Arroja el veredicto del activo
         if total_result != 0:
             print("\n" + "-"*50)
-            print(f"⚖️   Veredicto {symbol}")
-            print(f"⚖️   Momentum: {total_result}")
+            print(f"⚖️   Veredicto {symbol} | Régimen: {regime} | Dirección: {direction}")
+            print(f"⚖️   Puntaje Total: {total_result}")
             print("-"*50 + "\n")
-        # Ejecución LONG
+        else:
+            if debug:
+                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0.\n")
+        # Ejecuta la orden
         if total_result >= self.min_conviction:
-            self.execute_order(symbol, 'buy', total_result, notes="Momentum Long")
-        # Ejecución SHORT
+            await self.execute_order(symbol, 'buy', total_result, current_price, current_atr, available_capital, notes=notes)
         elif total_result <= -self.min_conviction:
-            self.execute_order(symbol, 'sell', total_result, notes="Momentum Short")
+            await self.execute_order(symbol, 'sell', total_result, current_price, current_atr, available_capital, notes=notes)
 
-    # FUNCTION - Ciclo principal
-    async def run_cycle(self):
+    # Ciclo Principal
+    async def run_cycle(self, debug=False):
         print("\n" + "="*50)
         print(f"\n🚀  INICIANDO CICLO DE MERCADO CRIPTO [{time.strftime('%X')}]\n")
-        # Gestiona el límite de posiciones abiertas
-        open_positions = 0
-        max_open_positions = 10
         for attempt in range(3):
             try:
-                # Gestiona las posiciones abiertas para riesgo
-                open_positions = await self.manage_open_positions()
-                # Obtiene las posiciones abiertas para sobreexposición
-                try:
+                # Heartbeat para Docker
+                self._write_heartbeat()
+                # Circuit Breaker
+                available_capital = await self._fetch_available_capital()
+                self.circuit_breaker.update_equity(available_capital)
+                if not self.circuit_breaker.can_trade():
+                    msg = f"🔐  CIRCUIT BREAKER ACTIVADO. Bot en modo solo-cierre."
+                    print(msg)
+                    self.notifier.error_alert(msg)
+                    # Solo gestiona las posiciones abiertas
                     positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
-                    open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
-                except Exception as e:
-                    print(f"⚠️  No se pudieron obtener las posiciones: {e}")
-                    open_symbols = []
-                # Si se alcanza el límite de posiciones abiertas, se pausa el análisis de nuevas oportunidades
-                if open_positions >= max_open_positions:
-                    print(f"⚠️  Se alcanzó el límite de {max_open_positions} posiciones abiertas.")
-                    print(f"⏳  El bot se concentrará en gestionar las posiciones abiertas.\n")
-                    continue
-                # Itera sobre los símbolos y ejecuta el análisis individual
-                for sym in self.symbols:
-                    await self.analyze_single_crypto(sym, open_symbols)
-                    if self.account.testnet:
-                        await asyncio.sleep(0.1)
+                    await self.manage_open_positions(positions)
+                    self.state.flush()
+                    break
+                # Fetch de posiciones
+                positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
+                open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                # Monitoreo de Salidas
+                open_count = await self.manage_open_positions(positions)
+                # Control del número de posiciones
+                if open_count >= self.max_open_positions:
+                    print(f"🔐  Se alcanzó el límite de posiciones ({self.max_open_positions}). Bot en modo solo-cierre.\n")
+                    self.state.flush()
+                    break
+                # Análisis de entrada, se crea un semáforo para controlar la concurrencia
+                sem = asyncio.Semaphore(5)
+                if debug:
+                    print(f"🚦  Semáforo activado para 5 análisis a la vez.")
+                async def limited_analyze(sym):
+                    # Inicia el análisis, solo 5 a la vez
+                    async with sem:
+                        await self.analyze_single_crypto(sym, open_symbols, available_capital, debug)
+                # Ejecuta el análisis asíncronamente
+                await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
+                # Flush de estado para escribir en disco
+                self.state.flush()
                 break
             except Exception as e:
                 wait = 2 ** attempt * 30
-                print(f"⚠️  Error en el ciclo: {e}")
+                error_msg = f"❌  Error en el ciclo (intento {attempt+1}/3): {e}"
+                print(error_msg)
+                if attempt == 2:
+                    self.notifier.error_alert(f"3 intentos fallidos consecutivos: {e}")
                 print(f"⏳  Reintentando en {wait} segundos...")
                 await asyncio.sleep(wait)
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
         print("\n" + "="*50)
 
+# FUNCTION - Recibe los argimentos de la terminal
+def parse_args():
+    parser = argparse.ArgumentParser(description="Crypto Trading Bot")
+    parser.add_argument('-f', '--config-file', type=str, default="config.json", help='Path to the configuration file')
+    parser.add_argument('-o', '--csv-file', type=str, default="crypto_log.csv", help='Path to the CSV file')
+    parser.add_argument('-d', '--debug', action='store_true', help='Enable debug mode')
+    return parser.parse_args()
+
 # FUNCTION - Main
 async def main():
-    bot = CryptoOrchestrator(config_path="config.json")
+    args = parse_args()
+    if args.debug:
+        print("🔧  Modo Debug activado")
+    bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
     bot.account.account_details()
-    # Bucle principal infinito
+    # Reseteo diario del circuit breaker a medianoche UTC
+    last_reset_day = datetime.now(UTC).day
     while True:
-        await bot.run_cycle()
-        # Espera la siguiente vela
+        # Check de reseteo diario
+        current_day = datetime.now(UTC).day
+        if current_day != last_reset_day:
+            bot.circuit_breaker.reset_daily()
+            last_reset_day = current_day
+            print("🔄  Circuit Breaker reseteado (nuevo día UTC).")    
+        await bot.run_cycle(debug=args.debug)
         await asyncio.sleep(bot.sleep_interval)
 
+# MAIN THREAD
 if __name__ == "__main__":
     try:
         asyncio.run(main())

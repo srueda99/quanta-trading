@@ -1,0 +1,91 @@
+import pandas as pd
+import numpy as np
+from .base_strategy import BaseStrategy
+
+class BollingerReversion(BaseStrategy):
+    """
+    Estrategia de reversión a la media usando Bandas de Bollinger y RSI.
+    Cuando el precio de un activo toca las bandas, se espera que rebote.
+    Solo aplica cuando el volumen es bajo.
+    """
+    # FUNCTION - Inicializa la estrategia
+    def __init__(self, symbol, window=20, std_dev=2.0, rsi_window=14, rsi_oversold=30, rsi_overbought=70):
+        super().__init__(symbol)
+        self.window = window
+        self.std_dev = std_dev
+        self.rsi_window = rsi_window
+        self.rsi_oversold = rsi_oversold
+        self.rsi_overbought = rsi_overbought
+
+    # FUNCTION - Calcula los indicadores necesarios
+    def calculate_indicators(self, df):
+        # Se copia el DataFrame para no modificar el original
+        df = df.copy(deep=True)
+        # Calcula la media móvil simple
+        sma = df['close'].rolling(window=self.window).mean()
+        # Calcula la desviación estándar
+        std = df['close'].rolling(window=self.window).std()
+        # Calcula las bandas de Bollinger
+        upper_band = sma + (std * self.std_dev)
+        lower_band = sma - (std * self.std_dev)
+        # Obtiene el RSI
+        delta = df['close'].diff()
+        gain = delta.where(delta > 0, 0.0)
+        loss = -delta.where(delta < 0, 0.0)
+        avg_gain = gain.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        rs = avg_gain / np.where(avg_loss == 0, 1e-10, avg_loss)
+        rsi = 100 - (100 / (1 + rs))
+        # Se asignan los indicadores al DataFrame
+        df = df.assign(SMA=sma, Upper_Band=upper_band, Lower_Band=lower_band, RSI=rsi)
+        return df
+
+    # FUNCTION - Genera la señal de compra o venta
+    def generate_signal(self, df, allowed_direction):
+        df = self.calculate_indicators(df)
+        # Se obtienen los valores actuales
+        current_close = df['close'].iloc[-2]
+        current_lower = df['Lower_Band'].iloc[-2]
+        current_upper = df['Upper_Band'].iloc[-2]
+        current_rsi   = df['RSI'].iloc[-2]
+        # Extrae high y low de la vela anterior para el análisis de mechas
+        prev_close    = df['close'].iloc[-3]
+        prev_low      = df['low'].iloc[-3]
+        prev_high     = df['high'].iloc[-3]
+        prev_lower    = df['Lower_Band'].iloc[-3]
+        prev_upper    = df['Upper_Band'].iloc[-3]
+        # Verifica si hay datos suficientes
+        if pd.isna(current_lower) or pd.isna(current_rsi):
+            return {"signal": 0, "conviction": 0}
+        # Lógica de compra LONG
+        if allowed_direction == "LONG":
+            # Se valida si el mínimo tocó la banda
+            band_was_touched = prev_low <= prev_lower     
+            price_reversed   = current_close > current_lower  
+            is_oversold      = current_rsi <= self.rsi_oversold
+            # Se genera la señal con su convicción
+            if band_was_touched and price_reversed and is_oversold:
+                if current_rsi <= (self.rsi_oversold - 10):
+                    conviction = 9
+                elif current_rsi <= (self.rsi_oversold - 5):
+                    conviction = 7
+                else:
+                    conviction = 5
+                return {"signal": 1, "conviction": conviction}
+        # Lógica de venta SHORT
+        elif allowed_direction == "SHORT":
+            # Se valida si el máximo tocó la banda
+            band_was_touched = prev_high >= prev_upper
+            price_reversed   = current_close < current_upper
+            is_overbought    = current_rsi >= self.rsi_overbought
+            # Se genera la señal con su convicción
+            if band_was_touched and price_reversed and is_overbought:
+                if current_rsi >= (self.rsi_overbought + 10):
+                    conviction = 9
+                elif current_rsi >= (self.rsi_overbought + 5):
+                    conviction = 7
+                else:
+                    conviction = 5
+                return {"signal": -1, "conviction": conviction}
+        # Ninguna condición se cumplió
+        return {"signal": 0, "conviction": 0}

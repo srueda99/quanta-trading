@@ -3,12 +3,17 @@ import ccxt
 from dotenv import load_dotenv
 
 class Account:
+    """
+    Clase encargada de gestionar la conexión con el exchange y obtener los datos de la cuenta.
+    """
     # FUNCTION - De inicio para obtener las variables y establecer la conexión
     def __init__(self):
         # Se cargan credenciales al instanciar la clase
         load_dotenv()
         self.api_key = os.getenv('BYBIT_API_KEY')
         self.secret_key = os.getenv('BYBIT_SECRET_KEY')
+        if not self.api_key or not self.secret_key:
+            raise ValueError("❌  Faltan credenciales de Bybit en el archivo .env")
         # Verifica si el entorno de simulación está activo
         self.testnet = os.getenv('BYBIT_TESTNET', 'True') == 'True'
         # Abre la conexión con el cliente de Bybit vía CCXT
@@ -18,11 +23,17 @@ class Account:
             'enableRateLimit': True,
             'options': {
                 'defaultType': 'future',
-                'accountType': 'UNIFIED'
+                'accountType': 'UNIFIED',
+                'recvWindow': 10000
             }
         })
         # Activa el entorno de simulación si así está configurado
         self.exchange.set_sandbox_mode(self.testnet)
+        # Se asegura que la cuenta esté en modo one-way
+        try:
+            self.exchange.set_position_mode(hedged=False)
+        except Exception:
+            pass
 
     # FUNCTION - Para obtener los datos relevantes de la cuenta
     def account_details(self):
@@ -48,7 +59,11 @@ class Account:
             print(f"✔  USDT Disponible (Poder de Compra): ${free_cash:,.2f}")
             print(f"✔  USDT En Uso (Margen Ocupado): ${used_margin:,.2f}\n")
             # Retorna el objeto completo
-            return balance 
+            return {
+                "total": total_cash,
+                "free": free_cash,
+                "used": used_margin
+            }
         except ccxt.AuthenticationError as e:
             print(f"\n❌  Error de Autenticación con Bybit (Revisa tus API Keys): {e}\n")
             return None

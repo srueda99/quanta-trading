@@ -29,7 +29,7 @@
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
         "max_open_positions": 7,
-        "cooldown_minutes": 60,
+        "cooldown_minutes": 30,
         "position_sizing": {
             "risk_pct_per_trade": 0.01
         }

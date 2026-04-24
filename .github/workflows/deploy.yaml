@@ -130,7 +130,7 @@ jobs:
         run: |
           aws ssm send-command \
             --document-name "AWS-RunShellScript" \
-            --targets '[{"Key":"InstanceIds","Values":["${{ secrets.INSTANCE_ID }}"]}]' \
+            --targets '[{"Key":"InstanceIds","Values":["${{ secrets.AWS_INSTANCE_ID }}"]}]' \
             --parameters 'commands=[
                 "cd ~/quanta",
                 "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml .",

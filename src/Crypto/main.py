@@ -4,7 +4,7 @@ import time
 import json
 import csv
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from account import Account
 from monitor import Monitor
 # Importa los microservicios

@@ -14,19 +14,25 @@ jobs:
       build_crypto: ${{ steps.filter.outputs.build_crypto }}
       deploy_configs: ${{ steps.filter.outputs.deploy_configs }}
     steps:
-      # Copia el código fuente de GitHub
+      # Copia el código fuente de GitHub con su historial completo
       - uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
       # Detecta los cambios en el código fuente
       - uses: dorny/paths-filter@v2
         id: filter
         with:
           filters: |
             build_stocks:
-              - 'src/Stocks/**'
-              - '!src/Stocks/config*.json'
+              - 'src/Stocks/*.py'
+              - 'src/Stocks/**/*.py'
+              - 'src/Stocks/Dockerfile'
+              - 'src/Stocks/requirements.txt'
             build_crypto:
-              - 'src/Crypto/**'
-              - '!src/Crypto/config*.json'
+              - 'src/Crypto/*.py'
+              - 'src/Crypto/**/*.py'
+              - 'src/Crypto/Dockerfile'
+              - 'src/Crypto/requirements.txt'
             deploy_configs:
               - 'src/Stocks/config*.json'
               - 'src/Crypto/config*.json'

@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # Bot de trading de acciones (deshabilitado por ahora)
+  # # Bot de trading de acciones (deshabilitado por ahora)
   # alpaca-bot:
   #   # Imagen de Amazon ECR
   #   image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-stocks:latest

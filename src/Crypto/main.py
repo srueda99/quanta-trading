@@ -345,7 +345,7 @@ class CryptoOrchestrator:
                 # Fetch de posiciones
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
                 open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
-                # Monitoreo de Salidas
+                # Monitoreo de salidas
                 open_count = await self.manage_open_positions(positions)
                 # Control del número de posiciones
                 if open_count >= self.max_open_positions:

@@ -4,7 +4,7 @@ import time
 import json
 import csv
 import os
-from datetime import datetime, UTC
+from datetime import datetime
 from account import Account
 from monitor import Monitor
 # Importa los microservicios
@@ -392,10 +392,10 @@ async def main():
     bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
     bot.account.account_details()
     # Reseteo diario del circuit breaker a medianoche UTC
-    last_reset_day = datetime.now(UTC).day
+    last_reset_day = datetime.now(timezone.utc).day
     while True:
         # Check de reseteo diario
-        current_day = datetime.now(UTC).day
+        current_day = datetime.now(timezone.utc).day
         if current_day != last_reset_day:
             bot.circuit_breaker.reset_daily()
             last_reset_day = current_day

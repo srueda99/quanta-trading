@@ -1,0 +1,150 @@
+name: Deploy Trading Bot to Prod
+
+on:
+  push:
+    branches: [prod]
+
+jobs:
+  # JOB 1 - Enrutador de Cambios (Detecta exactamente qué se modificó)
+  changes:
+    runs-on: ubuntu-latest
+    # Se exportan las variables para ser usadas en el JOB 2
+    outputs:
+      build_stocks: ${{ steps.filter.outputs.build_stocks }}
+      build_crypto: ${{ steps.filter.outputs.build_crypto }}
+      deploy_configs: ${{ steps.filter.outputs.deploy_configs }}
+    steps:
+      # Copia el código fuente de GitHub
+      - uses: actions/checkout@v3
+      # Detecta los cambios en el código fuente
+      - uses: dorny/paths-filter@v2
+        id: filter
+        with:
+          filters: |
+            build_stocks:
+              - 'src/Stocks/**'
+              - '!src/Stocks/config*.json'
+            build_crypto:
+              - 'src/Crypto/**'
+              - '!src/Crypto/config*.json'
+            deploy_configs:
+              - 'src/Stocks/config*.json'
+              - 'src/Crypto/config*.json'
+              - 'docker-compose.yaml'
+
+  # JOB 2A - Build y Push (Bot Stocks)
+  build-stocks:
+    # Dependencia del JOB 1
+    needs: changes
+    # Se ejecuta si el JOB 1 detecta cambios en src/Stocks/**
+    if: needs.changes.outputs.build_stocks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # Copia el código fuente de GitHub
+      - name: Checkout code
+        uses: actions/checkout@v3
+      # Configura las credenciales de AWS
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+      # Autenticación en el Docker Registry (ECR)
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+      # Construye y envía la imagen a ECR
+      - name: Build and push Stocks
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: quanta-stocks
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SHORT_SHA=$(echo $IMAGE_TAG | cut -c1-7)
+          cd src/Stocks
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest \
+                       -t $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA
+
+  # JOB 2B - Build y Push (Bot Crypto)
+  build-crypto:
+    # Dependencia del JOB 1
+    needs: changes
+    # Se ejecuta si el JOB 1 detecta cambios en src/Crypto/**
+    if: needs.changes.outputs.build_crypto == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # Copia el código fuente de GitHub
+      - name: Checkout code
+        uses: actions/checkout@v3
+      # Configura las credenciales de AWS
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+      # Autenticación en el Docker Registry (ECR)
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+      # Construye y envía la imagen a ECR
+      - name: Build and push Crypto
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: quanta-crypto
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SHORT_SHA=$(echo $IMAGE_TAG | cut -c1-7)
+          cd src/Crypto
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest \
+                       -t $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$SHORT_SHA
+
+  # JOB 3 - Despliegue Universal
+  deploy:
+    # Dependencias de los JOB 2A y 2B
+    needs: [changes, build-stocks, build-crypto]
+    # Se ejecuta si hubo algún build o si hay modificación en los configs
+    if: always() && (needs.build-stocks.result == 'success' || needs.build-crypto.result == 'success' || needs.changes.outputs.deploy_configs == 'true') && needs.build-stocks.result != 'failure' && needs.build-crypto.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      # Copia el código fuente de GitHub
+      - name: Checkout code
+        uses: actions/checkout@v3
+      # Sube los archivos de configuración a S3
+      - name: Upload configs to S3
+        run: |
+          aws s3 cp docker-compose.yaml s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/
+          aws s3 cp src/Stocks/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json
+          aws s3 cp src/Crypto/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: us-east-2
+      # Despliega los bots en la instancia EC2
+      - name: AWS SSM Send Command
+        run: |
+          aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --targets '[{"Key":"InstanceIds","Values":["${{ secrets.AWS_INSTANCE_ID }}"]}]' \
+            --parameters 'commands=[
+                "cd ~/quanta",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml .",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json .",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json .",
+                "aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-2.amazonaws.com",
+                "docker-compose pull",
+                "docker-compose up -d",
+                "docker-compose restart bybit-bot",
+                "docker image prune -f"
+              ]' \
+            --region us-east-2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          AWS_DEFAULT_REGION: us-east-2

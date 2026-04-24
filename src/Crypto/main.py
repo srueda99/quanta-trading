@@ -376,7 +376,7 @@ class CryptoOrchestrator:
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
         print("\n" + "="*50)
 
-# FUNCTION - Recibe los argimentos de la terminal
+# FUNCTION - Recibe los argumentos de la terminal
 def parse_args():
     parser = argparse.ArgumentParser(description="Crypto Trading Bot")
     parser.add_argument('-f', '--config-file', type=str, default="config.json", help='Path to the configuration file')

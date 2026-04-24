@@ -299,6 +299,14 @@ class Orquestador:
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
         print("\n" + "="*50)
 
+# FUNCTION - Recibe los argumentos de la terminal
+def parse_args():
+    parser = argparse.ArgumentParser(description="Stocks Trading Bot")
+    parser.add_argument('-f', '--config-file', type=str, default="config.json", help='Path to the configuration file')
+    parser.add_argument('-o', '--csv-file', type=str, default="stocks_log.csv", help='Path to the CSV file')
+    parser.add_argument('-d', '--debug', action='store_true', help='Enable debug mode')
+    return parser.parse_args()
+
 # FUNCTION - Main
 async def main():
     bot = Orquestador(config_path="config.json")

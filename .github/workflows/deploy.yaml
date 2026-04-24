@@ -132,7 +132,7 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --targets '[{"Key":"InstanceIds","Values":["${{ secrets.AWS_INSTANCE_ID }}"]}]' \
             --parameters 'commands=[
-                "cd ~/quanta",
+                "cd /quanta",
                 "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml .",
                 "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json .",
                 "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json .",

@@ -409,3 +409,7 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\n⛔  Bot detenido manualmente.")
+
+# Esta parte está destinada a registrar cambios
+# para activar el job de GitHub Actions
+# --> #

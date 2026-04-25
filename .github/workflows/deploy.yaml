@@ -55,7 +55,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-2
+          aws-region: ap-northeast-1
       # Autenticación en el Docker Registry (ECR)
       - name: Login to Amazon ECR
         id: login-ecr
@@ -91,7 +91,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-2
+          aws-region: ap-northeast-1
       # Autenticación en el Docker Registry (ECR)
       - name: Login to Amazon ECR
         id: login-ecr
@@ -124,9 +124,9 @@ jobs:
       # Sube los archivos de configuración a S3
       - name: Upload configs to S3
         run: |
-          aws s3 cp docker-compose.yaml s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/
-          aws s3 cp src/Stocks/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json
-          aws s3 cp src/Crypto/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json
+          aws s3 cp docker-compose.yaml s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/ --region us-east-2
+          aws s3 cp src/Stocks/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json --region us-east-2
+          aws s3 cp src/Crypto/config.json s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json --region us-east-2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -139,18 +139,18 @@ jobs:
             --targets '[{"Key":"InstanceIds","Values":["${{ secrets.AWS_INSTANCE_ID }}"]}]' \
             --parameters 'commands=[
                 "cd /quanta",
-                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml .",
-                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json .",
-                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json .",
-                "aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-2.amazonaws.com",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/docker-compose.yaml . --region us-east-2",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_stocks.json . --region us-east-2",
+                "aws s3 cp s3://${{ secrets.S3_BUCKET_NAME }}/quanta-bot/config_crypto.json . --region us-east-2",
+                "aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-2.amazonaws.com",
                 "docker-compose pull",
                 "docker-compose up -d",
                 "docker-compose restart bybit-bot",
                 "docker image prune -f"
               ]' \
-            --region us-east-2
+            --region ap-northeast-1
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-          AWS_DEFAULT_REGION: us-east-2
+          AWS_DEFAULT_REGION: ap-northeast-1

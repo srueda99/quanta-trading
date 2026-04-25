@@ -15,11 +15,11 @@ class Monitor:
             ohlcv = self.exchange.fetch_ohlcv(symbol, timeframe, limit=limit)
             # Verificación de datos vacíos
             if not ohlcv:
-                print(f"⚠️  Advertencia: No se recibieron datos para {symbol}.")
+                print(f"⚠️   Advertencia: No se recibieron datos para {symbol}.")
                 return pd.DataFrame()
             # Verificación de datos insuficientes para EMA 200
             if len(ohlcv) < 200:
-                print(f"⚠️  {symbol}: Datos insuficientes ({len(ohlcv)} velas, mínimo 200).")
+                print(f"⚠️   {symbol}: Datos insuficientes ({len(ohlcv)} velas, mínimo 200).")
                 return pd.DataFrame()
             # Conversión a DataFrame
             df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])

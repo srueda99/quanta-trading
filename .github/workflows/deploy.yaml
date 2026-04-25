@@ -14,10 +14,8 @@ jobs:
       build_crypto: ${{ steps.filter.outputs.build_crypto }}
       deploy_configs: ${{ steps.filter.outputs.deploy_configs }}
     steps:
-      # Copia el código fuente de GitHub con su historial completo
+      # Copia el código fuente de GitHub
       - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
       # Detecta los cambios en el código fuente
       - uses: dorny/paths-filter@v2
         id: filter

@@ -54,10 +54,10 @@ class Account:
                 used_margin = float(usdt_balance.get('used') or 0.0)
             # Imprime los datos de la cuenta
             print("\n✅  Conexión Exitosa con Bybit")
-            print(f"✔  Entorno: {'Testnet (Simulación)' if self.testnet else 'Mainnet (Dinero Real)'}")
-            print(f"✔  USDT Total (Balance): ${total_cash:,.2f}")
-            print(f"✔  USDT Disponible (Poder de Compra): ${free_cash:,.2f}")
-            print(f"✔  USDT En Uso (Margen Ocupado): ${used_margin:,.2f}\n")
+            print(f"✔   Entorno: {'Testnet (Simulación)' if self.testnet else 'Mainnet (Dinero Real)'}")
+            print(f"✔   USDT Total (Balance): ${total_cash:,.2f}")
+            print(f"✔   USDT Disponible (Poder de Compra): ${free_cash:,.2f}")
+            print(f"✔   USDT En Uso (Margen Ocupado): ${used_margin:,.2f}\n")
             # Retorna el objeto completo
             return {
                 "total": total_cash,

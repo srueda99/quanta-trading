@@ -129,7 +129,7 @@ class CryptoOrchestrator:
             market = self.account.exchange.market(symbol)
             min_qty = market['limits']['amount']['min']
             if float(formatted_qty) < min_qty:
-                print(f"⚠️  Cantidad calculada ({formatted_qty}) menor al mínimo ({min_qty}). Ajustando...")
+                print(f"⚠️   Cantidad calculada ({formatted_qty}) menor al mínimo ({min_qty}). Ajustando...")
                 formatted_qty = await asyncio.to_thread(self.account.exchange.amount_to_precision, symbol, min_qty)
                 # Verifica si es seguro entrar con la cantidad mínima
                 sl_distance_usd = abs(current_price - sl_price)
@@ -189,14 +189,14 @@ class CryptoOrchestrator:
             status = order.get('status', 'unknown')
             # Se verifica que la orden se haya ejecutado correctamente
             if status not in ('closed', 'filled'):
-                print(f"⚠️  {symbol}: Orden no confirmada como filled. Status: {status}")
+                print(f"⚠️   {symbol}: Orden no confirmada como filled. Status: {status}")
             # Se obtiene el precio de ejecución
             fill_price = float(order.get('average') or order.get('price') or 0)
             # Se verifica que el precio de ejecución sea válido
             if fill_price > 0 and expected_price > 0:
                 slippage_pct = abs(fill_price - expected_price) / expected_price * 100
                 if slippage_pct > 0.5:
-                    print(f"⚠️  {symbol}: Slippage elevado: {slippage_pct:.4f}% (Esperado: {expected_price}, Real: {fill_price})")
+                    print(f"⚠️   {symbol}: Slippage elevado: {slippage_pct:.4f}% (Esperado: {expected_price}, Real: {fill_price})")
                 return fill_price, slippage_pct
             return fill_price, 0.0
         except Exception as e:
@@ -282,7 +282,7 @@ class CryptoOrchestrator:
         df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe=self.timeframe)
         if df.empty: 
             if debug:
-                print(f"⚠️  {symbol} no tiene datos en su DataFrame.")
+                print(f"⚠️   {symbol} no tiene datos en su DataFrame.")
             return
         # Analiza el mercado con el MarketAnalyzer
         market_state = self.analyzer.evaluate_market(df)
@@ -290,8 +290,8 @@ class CryptoOrchestrator:
         if regime == "SKIP": 
             reason = market_state.get('reason')
             if debug:
-                print(f"⏭️  {symbol} - SKIP.")
-                print(f"   {symbol} - {reason}\n")
+                print(f"⏭️   {symbol} - SKIP.")
+                print(f"    {symbol} - {reason}\n")
             return
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
@@ -353,11 +353,11 @@ class CryptoOrchestrator:
                     self.state.flush()
                     break
                 # Análisis de entrada, se crea un semáforo para controlar la concurrencia
-                sem = asyncio.Semaphore(5)
+                sem = asyncio.Semaphore(3)
                 if debug:
-                    print(f"🚦  Semáforo activado para 5 análisis a la vez.")
+                    print(f"🚦  Semáforo activado para 3 análisis a la vez.")
                 async def limited_analyze(sym):
-                    # Inicia el análisis, solo 5 a la vez
+                    # Inicia el análisis, solo 3 a la vez
                     async with sem:
                         await self.analyze_single_crypto(sym, open_symbols, available_capital, debug)
                 # Ejecuta el análisis asíncronamente

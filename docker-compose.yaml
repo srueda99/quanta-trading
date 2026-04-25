@@ -25,5 +25,7 @@ services:
     volumes:
       # Persistencia del reporte de operaciones
       - ./crypto_log.csv:/app/crypto_log.csv
+      # Persistencia del estado del bot
+      - ./state.json:/app/state.json
       # Reescritura de configuración sin recompilar
       - ./config_crypto.json:/app/config.json

@@ -17,7 +17,7 @@ services:
   # Bot de trading de criptomonedas
   bybit-bot:
     # Imagen de Amazon ECR
-    image: ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-2.amazonaws.com/quanta-crypto:latest
+    image: 010258905019.dkr.ecr.us-east-2.amazonaws.com/quanta-crypto:latest
     container_name: quanta-crypto-bot
     restart: always
     env_file:

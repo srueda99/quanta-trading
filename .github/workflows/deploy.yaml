@@ -5,43 +5,27 @@ on:
     branches: [prod]
 
 jobs:
-  # JOB 1 - Enrutador de Cambios (Detecta exactamente qué se modificó)
-  changes:
+  # JOB 1 - Controla los jobs que se van a ejecutar
+  toggles:
     runs-on: ubuntu-latest
     # Se exportan las variables para ser usadas en el JOB 2
     outputs:
-      build_stocks: ${{ steps.filter.outputs.build_stocks }}
-      build_crypto: ${{ steps.filter.outputs.build_crypto }}
-      deploy_configs: ${{ steps.filter.outputs.deploy_configs }}
+      build_stocks: "true"
+      build_crypto: "true"
+      deploy_configs: "true"
     steps:
-      # Copia el código fuente de GitHub
-      - uses: actions/checkout@v3
-      # Detecta los cambios en el código fuente
-      - uses: dorny/paths-filter@v2
-        id: filter
-        with:
-          filters: |
-            build_stocks:
-              - 'src/Stocks/*.py'
-              - 'src/Stocks/**/*.py'
-              - 'src/Stocks/Dockerfile'
-              - 'src/Stocks/requirements.txt'
-            build_crypto:
-              - 'src/Crypto/*.py'
-              - 'src/Crypto/**/*.py'
-              - 'src/Crypto/Dockerfile'
-              - 'src/Crypto/requirements.txt'
-            deploy_configs:
-              - 'src/Stocks/config*.json'
-              - 'src/Crypto/config*.json'
-              - 'docker-compose.yaml'
+      - name: Print toggles
+        run: |
+          echo "Build Stocks: ${{ needs.toggles.outputs.build_stocks }}"
+          echo "Build Crypto: ${{ needs.toggles.outputs.build_crypto }}"
+          echo "Deploy Configs: ${{ needs.toggles.outputs.deploy_configs }}"
 
   # JOB 2A - Build y Push (Bot Stocks)
   build-stocks:
     # Dependencia del JOB 1
-    needs: changes
+    needs: toggles
     # Se ejecuta si el JOB 1 detecta cambios en src/Stocks/**
-    if: needs.changes.outputs.build_stocks == 'true'
+    if: needs.toggles.outputs.build_stocks == 'true'
     runs-on: ubuntu-latest
     steps:
       # Copia el código fuente de GitHub
@@ -75,9 +59,9 @@ jobs:
   # JOB 2B - Build y Push (Bot Crypto)
   build-crypto:
     # Dependencia del JOB 1
-    needs: changes
+    needs: toggles
     # Se ejecuta si el JOB 1 detecta cambios en src/Crypto/**
-    if: needs.changes.outputs.build_crypto == 'true'
+    if: needs.toggles.outputs.build_crypto == 'true'
     runs-on: ubuntu-latest
     steps:
       # Copia el código fuente de GitHub
@@ -111,9 +95,9 @@ jobs:
   # JOB 3 - Despliegue Universal
   deploy:
     # Dependencias de los JOB 2A y 2B
-    needs: [changes, build-stocks, build-crypto]
+    needs: [toggles, build-stocks, build-crypto]
     # Se ejecuta si hubo algún build o si hay modificación en los configs
-    if: always() && (needs.build-stocks.result == 'success' || needs.build-crypto.result == 'success' || needs.changes.outputs.deploy_configs == 'true') && needs.build-stocks.result != 'failure' && needs.build-crypto.result != 'failure'
+    if: always() && (needs.build-stocks.result == 'success' || needs.build-crypto.result == 'success' || needs.toggles.outputs.deploy_configs == 'true') && needs.build-stocks.result != 'failure' && needs.build-crypto.result != 'failure'
     runs-on: ubuntu-latest
     steps:
       # Copia el código fuente de GitHub

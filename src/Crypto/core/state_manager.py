@@ -36,7 +36,7 @@ class StateManager:
                 sym: datetime.fromisoformat(ts)
                 for sym, ts in raw_cooldowns.items()
             }
-            print(f"♻️  Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns.")
+            print(f"♻️   Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns.")
         except json.JSONDecodeError as e:
             print(f"❌  state.json corrupto. Reiniciando estado limpio. Error: {e}")
             self.open_positions = {}
@@ -56,17 +56,12 @@ class StateManager:
                     for sym, ts in self.active_cooldowns.items()
                 }
             }
-            # Escritura atómica
-            fd, temp_path = tempfile.mkstemp(dir='.', suffix='.tmp')
+            # Escritura del archivo
             try:
-                with os.fdopen(fd, 'w') as f:
+                with open(self.STATE_FILE, 'w') as f:
                     json.dump(data, f, indent=2)
-                os.replace(temp_path, self.STATE_FILE)
-            except Exception:
-                # Limpia el temporal si el rename falla
-                if os.path.exists(temp_path):
-                    os.unlink(temp_path)
-                raise
+            except Exception as e:
+                print(f"❌  Error guardando estado: {e}")
             self._dirty = False
         except Exception as e:
             print(f"❌  Error guardando estado: {e}")

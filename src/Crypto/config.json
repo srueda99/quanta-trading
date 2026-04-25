@@ -71,8 +71,10 @@
     },
     "risk_management": {
         "sl_atr_multiplier": 1.5,
-        "trailing_activation_pct": 0.02,
-        "trailing_distance_pct": 0.008,
+        "trailing_activation_pct_momentum": 0.02,
+        "trailing_distance_pct_momentum": 0.008,
+        "trailing_activation_pct_bollinger": 0.01,
+        "trailing_distance_pct_bollinger": 0.004,
         "daily_loss_limit_pct": 0.05,
         "max_consecutive_losses": 5
     }

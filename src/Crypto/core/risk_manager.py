@@ -7,8 +7,10 @@ class RiskManager:
     def __init__(self, config):
         self.risk_pct = config['trading']['position_sizing']['risk_pct_per_trade']
         self.sl_atr_multiplier = config['risk_management']['sl_atr_multiplier']
-        self.ts_activation = config['risk_management']['trailing_activation_pct']
-        self.ts_distance = config['risk_management']['trailing_distance_pct']
+        self.ts_activation_bollinger = config['risk_management']['trailing_activation_pct_bollinger']
+        self.ts_distance_bollinger = config['risk_management']['trailing_distance_pct_bollinger']
+        self.ts_activation_momentum = config['risk_management']['trailing_activation_pct_momentum']
+        self.ts_distance_momentum = config['risk_management']['trailing_distance_pct_momentum']
 
     # FUNCTION - Calcula el SL y la cantidad de la posición
     def calculate_entry_params(self, side, current_price, atr, available_capital, conviction=5):
@@ -43,7 +45,7 @@ class RiskManager:
         return notional <= available_margin * 0.9
 
     # FUNCTION - Evalúa condiciones de salida (Fallback de SL y Trailing Stop)
-    def evaluate_exit_conditions(self, current_pnl_pct, max_pnl_pct, side="long", entry_price=0, mark_price=0, entry_atr_distance_pct=0):
+    def evaluate_exit_conditions(self, symbol, current_pnl_pct, max_pnl_pct, side="long", entry_price=0, mark_price=0, entry_atr_distance_pct=0, trade_regime=None, debug=False):
         # Fallback del SL en caso de que el exchange no cierre la operación
         if entry_atr_distance_pct > 0:
             sl_fallback_limit = -entry_atr_distance_pct * 1.5
@@ -57,13 +59,36 @@ class RiskManager:
                 asset_pnl_pct = (entry_price - mark_price) / entry_price
             # Si el precio se aleja 1.5x del ATR, se cierra la posición
             if asset_pnl_pct <= sl_fallback_limit:
+                if debug:
+                    print(f"🚨  {symbol} Tocó el Stop Loss")
                 return "SL_FALLBACK"
         else:
             # Fallback de emergencia usando el PnL% reportado por el exchange
             if current_pnl_pct <= sl_fallback_limit:
+                if debug:
+                    print(f"🚨  {symbol} Tocó el Stop Loss")
                 return "SL_FALLBACK"
-        # Trailing Stop
-        if max_pnl_pct >= self.ts_activation:
-            if (max_pnl_pct - current_pnl_pct) >= self.ts_distance:
-                return "TS"
+        # Trailing Stop MOMENTUM
+        if trade_regime == "Momentum Breakout":
+            if max_pnl_pct >= self.ts_activation_momentum:
+                if debug:
+                    print(f"💸  {symbol} Trailing Stop Activado")
+                if (max_pnl_pct - current_pnl_pct) >= self.ts_distance_momentum:
+                    if debug:
+                        print(f"💸  {symbol} Trailing Stop Ejecutado")
+                    return "TS"
+            else:
+                if debug:
+                    print(f"🤚  PnL aún no es suficiente para activar el Trailing Stop o el Stop Loss\n")
+        # Trailing Stop BOLLINGER
+        if trade_regime == "Bollinger Reversion":
+            if max_pnl_pct >= self.ts_activation_bollinger:
+                print(f"👀  {symbol} está en zona de Trailing Stop")
+                if (max_pnl_pct - current_pnl_pct) >= self.ts_distance_bollinger:
+                    if debug:
+                        print(f"💸  {symbol} Trailing Stop Ejecutado")
+                    return "TS"
+            else:
+                if debug:
+                    print(f"🤚  PnL aún no es suficiente para activar el Trailing Stop o el Stop Loss\n")
         return None

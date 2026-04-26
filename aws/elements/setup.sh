@@ -15,8 +15,17 @@ apt-get install -y unzip curl
 curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
 unzip awscliv2.zip
 ./aws/install
-# Create directory for the bot
+# Create directory and files for the bot
 mkdir /quanta
+touch /quanta/stocks_log.csv
+touch /quanta/crypto_log.csv
+cat > /quanta/state.json << 'EOF'
+{
+  "open_positions": {},
+  "highest_pnl": {},
+  "active_cooldowns": {}
+}
+EOF
 # Set server timezone to New York
 timedatectl set-timezone America/New_York
 # Schedule daily backup of the Trading CSV to S3 at 3:55 PM (Server local time)

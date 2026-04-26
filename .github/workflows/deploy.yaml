@@ -16,9 +16,9 @@ jobs:
     steps:
       - name: Print toggles
         run: |
-          echo "Build Stocks: ${{ needs.toggles.outputs.build_stocks }}"
-          echo "Build Crypto: ${{ needs.toggles.outputs.build_crypto }}"
-          echo "Deploy Configs: ${{ needs.toggles.outputs.deploy_configs }}"
+          echo "Build Stocks: ${{ outputs.build_stocks }}"
+          echo "Build Crypto: ${{ outputs.build_crypto }}"
+          echo "Deploy Configs: ${{ outputs.deploy_configs }}"
 
   # JOB 2A - Build y Push (Bot Stocks)
   build-stocks:

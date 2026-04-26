@@ -379,7 +379,6 @@ class CryptoOrchestrator:
                 if not self.circuit_breaker.can_trade():
                     msg = f"🔐  CIRCUIT BREAKER ACTIVADO. Bot en modo solo-cierre."
                     print(msg)
-                    self.notifier.error_alert(msg)
                     # Solo gestiona las posiciones abiertas
                     positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
                     await self.manage_open_positions(positions, debug)

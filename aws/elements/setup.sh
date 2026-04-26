@@ -19,6 +19,13 @@ unzip awscliv2.zip
 mkdir /quanta
 touch /quanta/stocks_log.csv
 touch /quanta/crypto_log.csv
+cat > /quanta/state.json << 'EOF'
+{
+  "open_positions": {},
+  "highest_pnl": {},
+  "active_cooldowns": {}
+}
+EOF
 # Set server timezone to New York
 timedatectl set-timezone America/New_York
 # Schedule daily backup of the Trading CSV to S3 at 3:55 PM (Server local time)

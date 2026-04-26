@@ -43,7 +43,7 @@
             "rsi_window": 14,
             "rsi_max": 85,
             "rsi_min": 30,
-            "pullback_tolerance": 0.005
+            "pullback_tolerance": 0.01
         },
         "bollinger_reversion": {
             "window": 20,
@@ -59,13 +59,19 @@
         },
         "ema_trend": {
             "window": 200,
-            "min_slope_pct": 0.001,
+            "min_slope_momentum": 0.001,
+            "max_slope_bollinger": 0.0008,
             "slope_lookback": 5
+        },
+        "adx": {
+            "window": 14,
+            "min_adx_momentum": 20,
+            "max_adx_bollinger": 25
         },
         "regime": {
             "vol_window": 20,
             "rvol_expansion": 1.5,
-            "rvol_compression": 1.0,
+            "rvol_compression": 1.15,
             "index": -2
         }
     },

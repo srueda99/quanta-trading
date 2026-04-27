@@ -1,4 +1,6 @@
 import pandas as pd
+import time
+import random
 
 class Monitor:
     """
@@ -12,6 +14,8 @@ class Monitor:
     # FUNCTION - Para descargar el historial de velas y convertirlo en DataFrame
     def get_historical_bars(self, symbol, timeframe='15m', limit=350):
         try:
+            # Duerme un número aleatorio de segundos para evitar rate limits
+            time.sleep(random.uniform(0.5, 0.9))
             ohlcv = self.exchange.fetch_ohlcv(symbol, timeframe, limit=limit)
             # Verificación de datos vacíos
             if not ohlcv:

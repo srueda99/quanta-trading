@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     # Se exportan las variables para ser usadas en el JOB 2
     outputs:
-      build_stocks: "true"
+      build_stocks: "false"
       build_crypto: "true"
       deploy_configs: "true"
     steps:

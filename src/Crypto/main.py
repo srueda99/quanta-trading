@@ -30,6 +30,7 @@ class CryptoOrchestrator:
         self.sleep_interval = self.config['trading']['sleep_interval_seconds']
         self.timeframe = self.config['trading']['timeframe']
         self.max_open_positions = self.config['trading']['max_open_positions']
+        self.atr_window = self.config['strategy_parameters']['atr_filter']['window']
         # Abre la conexión al exchange
         self.account = Account()
         # Instancia la clase de Monitor
@@ -44,7 +45,7 @@ class CryptoOrchestrator:
         p_mom = self.config['strategy_parameters']['momentum_pullback']
         p_boll = self.config['strategy_parameters']['bollinger_reversion']
         self.momentum_strats = {
-            sym: MomentumBreakout(sym, lookback=p_mom['lookback'], rsi_window=p_mom['rsi_window'], rsi_max=p_mom['rsi_max'], rsi_min=p_mom['rsi_min'], pullback_tolerance=p_mom['pullback_tolerance']) 
+            sym: MomentumBreakout(sym, lookback=p_mom['lookback'], rsi_window=p_mom['rsi_window'], rsi_max=p_mom['rsi_max'], rsi_min=p_mom['rsi_min'], pullback_multiplier=p_mom['pullback_multiplier'], atr_window=self.atr_window) 
             for sym in self.symbols
         }
         self.bollinger_strats = {
@@ -358,7 +359,7 @@ class CryptoOrchestrator:
             print("-"*50 + "\n")
         else:
             if debug:
-                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0.\n")
+                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data['note']}]\n")
         # Ejecuta la orden
         if total_result >= self.min_conviction:
             await self.execute_order(symbol, 'buy', total_result, current_price, current_atr, available_capital, notes=notes)

@@ -41,9 +41,9 @@
         "momentum_pullback": {
             "lookback": 20,
             "rsi_window": 14,
-            "rsi_max": 85,
+            "rsi_max": 80,
             "rsi_min": 30,
-            "pullback_tolerance": 0.01
+            "pullback_multiplier": 0.5
         },
         "bollinger_reversion": {
             "window": 20,
@@ -54,7 +54,7 @@
         },
         "atr_filter": {
             "window": 14,
-            "min_atr_pct": 0.005,
+            "min_atr_pct": 0.001,
             "max_atr_pct": 0.05
         },
         "ema_trend": {
@@ -65,13 +65,14 @@
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 20,
-            "max_adx_bollinger": 25
+            "min_adx_momentum": 30,
+            "min_adx_bollinger": 25,
+            "max_adx_bollinger": 40
         },
         "regime": {
             "vol_window": 20,
             "rvol_expansion": 1.5,
-            "rvol_compression": 1.15,
+            "rvol_compression": 1.2,
             "index": -2
         }
     },

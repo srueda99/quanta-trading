@@ -36,13 +36,14 @@ class RiskManager:
         return quantity, sl_price
 
     # FUNCTION - Verifica que el notional de la posición no exceda el margen disponible
-    def verify_margin(self, quantity, price, available_margin):
+    def verify_margin(self, quantity, price, available_margin, leverage=10):
         if quantity <= 0 or price <= 0:
             return False
         # Cuánto dinero se necesita para abrir la posición
         notional = quantity * price
-        # El notional no debe exceder el 90% del margen disponible
-        return notional <= available_margin * 0.9
+        required_margin = notional / leverage
+        # El margen requerido no debe exceder el 90% del margen disponible
+        return required_margin <= available_margin * 0.9
 
     # FUNCTION - Evalúa condiciones de salida (Fallback de SL y Trailing Stop)
     def evaluate_exit_conditions(self, symbol, current_pnl_pct, max_pnl_pct, side="long", entry_price=0, mark_price=0, entry_atr_distance_pct=0, trade_regime=None, debug=False):

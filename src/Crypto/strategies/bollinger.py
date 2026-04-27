@@ -56,36 +56,50 @@ class BollingerReversion(BaseStrategy):
         prev_upper    = df['Upper_Band'].iloc[-3]
         # Verifica si hay datos suficientes
         if pd.isna(current_lower) or pd.isna(current_rsi):
-            return {"signal": 0, "conviction": 0}
+            return {"signal": 0, "conviction": 0, "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
             # Se valida si el mínimo tocó la banda
-            band_was_touched = prev_low <= prev_lower     
-            price_reversed   = current_close > current_lower  
-            is_oversold      = current_rsi <= self.rsi_oversold
+            recent_lows  = df['low'].iloc[-5:-2]
+            recent_lower = df['Lower_Band'].iloc[-5:-2]
+            band_was_touched = (recent_lows <= recent_lower).any()
+            price_reversed   = current_close > current_lower * 0.9975
             # Se genera la señal con su convicción
-            if band_was_touched and price_reversed and is_oversold:
+            if band_was_touched and price_reversed:
                 if current_rsi <= (self.rsi_oversold - 10):
                     conviction = 9
                 elif current_rsi <= (self.rsi_oversold - 5):
+                    conviction = 8
+                elif current_rsi <= self.rsi_oversold:
                     conviction = 7
-                else:
+                elif current_rsi <= (self.rsi_oversold + 5):
+                    conviction = 6
+                elif current_rsi <= (self.rsi_oversold + 10):
                     conviction = 5
-                return {"signal": 1, "conviction": conviction}
+                else:
+                    return {"signal": 0, "conviction": 0, "note": f"RSI muy alto ({current_rsi:.1f})"}
+                return {"signal": 1, "conviction": conviction, "note": "LONG OK"}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
             # Se valida si el máximo tocó la banda
-            band_was_touched = prev_high >= prev_upper
-            price_reversed   = current_close < current_upper
-            is_overbought    = current_rsi >= self.rsi_overbought
+            recent_highs = df['high'].iloc[-5:-2]
+            recent_upper = df['Upper_Band'].iloc[-5:-2]
+            band_was_touched = (recent_highs >= recent_upper).any()
+            price_reversed   = current_close < current_upper * 1.0025
             # Se genera la señal con su convicción
-            if band_was_touched and price_reversed and is_overbought:
+            if band_was_touched and price_reversed:
                 if current_rsi >= (self.rsi_overbought + 10):
                     conviction = 9
                 elif current_rsi >= (self.rsi_overbought + 5):
+                    conviction = 8
+                elif current_rsi >= self.rsi_overbought:
                     conviction = 7
-                else:
+                elif current_rsi >= (self.rsi_overbought - 5):
+                    conviction = 6
+                elif current_rsi >= (self.rsi_overbought - 10):
                     conviction = 5
-                return {"signal": -1, "conviction": conviction}
+                else:
+                    return {"signal": 0, "conviction": 0, "note": f"RSI muy bajo ({current_rsi:.1f})"}
+                return {"signal": -1, "conviction": conviction, "note": "SHORT OK"}
         # Ninguna condición se cumplió
-        return {"signal": 0, "conviction": 0}
+        return {"signal": 0, "conviction": 0, "note": "No se cumplieron las condiciones"}

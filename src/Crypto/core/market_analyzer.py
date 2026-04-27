@@ -22,6 +22,7 @@ class MarketAnalyzer:
         # Parámetros de ADX
         self.adx_window = config['strategy_parameters']['adx']['window']
         self.min_adx_momentum = config['strategy_parameters']['adx']['min_adx_momentum']
+        self.min_adx_bollinger = config['strategy_parameters']['adx']['min_adx_bollinger']
         self.max_adx_bollinger = config['strategy_parameters']['adx']['max_adx_bollinger']
         # Parámetros de Volumen
         self.vol_window = config['strategy_parameters']['regime']['vol_window']
@@ -49,17 +50,13 @@ class MarketAnalyzer:
         # Cálculo de ADX
         up_move = df['high'] - df['high'].shift(1)
         down_move = df['low'].shift(1) - df['low']
-        plus_dm = pd.Series(
-            np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), 
-            index=df.index
-        )
-        minus_dm = pd.Series(
-            np.where((down_move > up_move) & (down_move > 0), down_move, 0.0), 
-            index=df.index
-        )
-        tr_smooth = tr.rolling(self.adx_window).sum()
-        plus_di = 100 * (plus_dm.rolling(self.adx_window).sum() / tr_smooth)
-        minus_di = 100 * (minus_dm.rolling(self.adx_window).sum() / tr_smooth)
+        plus_dm = pd.Series(np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), index=df.index)
+        minus_dm = pd.Series(np.where((down_move > up_move) & (down_move > 0), down_move, 0.0), index=df.index)
+        tr_rma = tr.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        plus_dm_rma = plus_dm.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        minus_dm_rma = minus_dm.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        plus_di = 100 * (plus_dm_rma / tr_rma)
+        minus_di = 100 * (minus_dm_rma / tr_rma)
         dx = (abs(plus_di - minus_di) / (plus_di + minus_di + 1e-10)) * 100
         adx = dx.ewm(alpha=1/self.adx_window, adjust=False).mean()
         # Agrega los indicadores al DataFrame
@@ -100,36 +97,52 @@ class MarketAnalyzer:
             return {"regime": "SKIP", "reason": f"Mercado muerto ({current_atr_pct:.4f})"}
         # Cálculo de la pendiente real de la Media Móvil
         ema_slope = (current_ema - prev_ema) / prev_ema
-        # Detección de régimen
-        # MOMENTUM
-        if (
-            # Debe haber suficiente volumen
-            current_rvol >= self.rvol_expansion
-            # Las velas deben ser más grandes del promedio
-            and current_atr >= current_atr_avg
-            # La pendiente debe ser pronunciada
-            and abs(ema_slope) >= self.min_slope_momentum
-            # Tendencia de mercado fuerte
-            and current_adx >= self.min_adx_momentum
-        ):
-            regime = "MOMENTUM"
-        # BOLLINGER
-        elif (
+        # Detección de régimen por puntuación
+        momentum_score = 0
+        bollinger_score = 0
+        # Criterio de ADX
+        if current_adx >= self.min_adx_momentum:
+            # Tendencia fuerte
+            momentum_score += 2
+        elif current_adx <= self.min_adx_bollinger:
+            # Tendencia lateral
+            bollinger_score += 1
+        # Criterio de volumen
+        if current_rvol >= self.rvol_expansion:
+            # Volumen alto
+            momentum_score += 1
+        elif current_rvol <= self.rvol_compression:
             # Volumen bajo
-            current_rvol <= self.rvol_compression
-            # Las velas deben rondar el promedio
-            and current_atr <= current_atr_avg * 1.1
-            # Sin tendencia de mercado
-            and current_adx <= self.max_adx_bollinger
-        ):
+            bollinger_score += 2
+        # Criterio de ATR
+        if current_atr > current_atr_avg * 1.1:
+            # Volatilidad alta
+            momentum_score += 1
+        elif current_atr <= current_atr_avg:
+            # Volatilidad baja
+            bollinger_score += 1
+        # Criterio de EMA
+        if abs(ema_slope) >= self.min_slope_momentum:
+            # Pendiente fuerte
+            momentum_score += 1
+        elif abs(ema_slope) <= self.max_slope_bollinger:
+            # Pendiente casi nula
+            bollinger_score += 1
+        # Umbrales de aceptación
+        threshold_momentum = 4
+        threshold_bollinger = 4
+        # Inicializa los valores por defecto
+        regime = "SKIP"
+        reason = f"MOM: {momentum_score}/5 | BOL: {bollinger_score}/5"
+        # Revisa si alguna gana con y supera su umbral
+        if momentum_score >= threshold_momentum and momentum_score > bollinger_score and current_rvol >= self.rvol_compression:
+            regime = "MOMENTUM"
+        elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score and current_adx <= self.max_adx_bollinger:
             regime = "BOLLINGER"
-        # Tierra de nadie
         else:
-            return {
-                "regime": "SKIP",
-                "reason": f"Zona gris | RVOL: {current_rvol:.2f} | ATR: {current_atr:.4f} | ATR_AVG: {current_atr_avg:.4f} | EMA_SLOPE: {ema_slope:.4f} | ADX: {current_adx:.2f}"
-            }
+            return {"regime": "SKIP", "reason": f"Zona gris: {reason} | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f}"}
         # Dirección permitida
+        direction = None
         # MOMENTUM
         if regime == "MOMENTUM":
             # Si el precio está por encima de la EMA y la pendiente es positiva, es LONG
@@ -155,5 +168,6 @@ class MarketAnalyzer:
             "regime": regime,
             "allowed_direction": direction,
             "atr": current_atr,
-            "close": current_close
+            "close": current_close,
+            "reason": reason
         }

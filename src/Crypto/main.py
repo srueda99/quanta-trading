@@ -159,7 +159,7 @@ class CryptoOrchestrator:
                     print(f"🚧  {symbol}: Pérdida proyectada ({projected_loss}) mayor al máximo permitido ({max_loss_pct}). Abortando.")
                     return             
             # Verificación de margen antes de enviar
-            if not self.risk.verify_margin(float(formatted_qty), current_price, available_capital):
+            if not self.risk.verify_margin(float(formatted_qty), current_price, available_capital, leverage=10):
                 print(f"🚧  {symbol}: Margen insuficiente para la posición calculada. Abortando.")
                 return
             # Calcular la cantidad invertida en USDT

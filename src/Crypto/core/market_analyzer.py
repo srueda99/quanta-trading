@@ -133,14 +133,14 @@ class MarketAnalyzer:
         threshold_bollinger = 4
         # Inicializa los valores por defecto
         regime = "SKIP"
-        reason = f"MOM: {momentum_score}/5 | BOL: {bollinger_score}/5"
+        reason = f"MOM: {momentum_score}/5 | BOL: {bollinger_score}/5 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f}"
         # Revisa si alguna gana con y supera su umbral
         if momentum_score >= threshold_momentum and momentum_score > bollinger_score and current_rvol >= self.rvol_compression:
             regime = "MOMENTUM"
         elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score and current_adx <= self.max_adx_bollinger:
             regime = "BOLLINGER"
         else:
-            return {"regime": "SKIP", "reason": f"Zona gris: {reason} | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f}"}
+            return {"regime": "SKIP", "reason": f"Zona gris: {reason}"}
         # Dirección permitida
         direction = None
         # MOMENTUM

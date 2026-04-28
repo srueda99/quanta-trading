@@ -357,15 +357,15 @@ class CryptoOrchestrator:
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Momentum Breakout"
             if debug:
-                print(f"🎖️   {symbol} - {regime}.")
-                print(f"    {symbol} - {reason}\n")
+                print(f"🎖️  {symbol} - {regime}.")
+                print(f"   {symbol} - {reason}\n")
         elif regime == "BOLLINGER":
             signal_data = self.bollinger_strats[symbol].generate_signal(df, direction)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Bollinger Reversion"
             if debug:
-                print(f"🎖️   {symbol} - {regime}.")
-                print(f"    {symbol} - {reason}\n")
+                print(f"🎖️  {symbol} - {regime}.")
+                print(f"   {symbol} - {reason}\n")
         # Arroja el veredicto del activo
         if total_result != 0:
             print("\n" + "-"*50)

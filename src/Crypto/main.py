@@ -59,6 +59,10 @@ class CryptoOrchestrator:
         self.init_csv_log()
         # Heartbeat para Docker healthcheck
         self.heartbeat_file = "heartbeat.txt"
+        # Variables de estado dinámico
+        self.trade_lock = asyncio.Lock()
+        self.current_open_positions = 0
+        self.current_available_capital = 0.0
 
     # FUNCTION - Carga el archivo de configuración
     def load_config(self, path):
@@ -130,17 +134,17 @@ class CryptoOrchestrator:
             return 0.0, 0.0
 
     # FUNCTION - Ejecuta la orden
-    async def execute_order(self, symbol, side, score, current_price, atr, available_capital, notes=""):
+    async def execute_order(self, symbol, side, score, current_price, atr, notes=""):
         try:
             # Obtiene los valores de entrada con RiskManager
             conviction = abs(score)
             quantity, sl_price = self.risk.calculate_entry_params(
-                side, current_price, atr, available_capital, conviction
+                side, current_price, atr, self.current_available_capital, conviction
             )
             # Verifica si la cantidad es 0
             if quantity == 0: 
                 print(f"🚧  {symbol}: Position sizing retornó 0. Abortando.")
-                return
+                return False, 0.0
             # Formateo de Precisión de CCXT
             formatted_qty = await asyncio.to_thread(self.account.exchange.amount_to_precision, symbol, quantity)
             formatted_sl = await asyncio.to_thread(self.account.exchange.price_to_precision, symbol, sl_price)
@@ -153,15 +157,17 @@ class CryptoOrchestrator:
                 # Verifica si es seguro entrar con la cantidad mínima
                 sl_distance_usd = abs(current_price - sl_price)
                 projected_loss = float(formatted_qty) * sl_distance_usd
-                max_loss_pct =  available_capital * self.risk.risk_pct
+                max_loss_pct =  self.current_available_capital * self.risk.risk_pct
                 # Si la pérdida proyectada es mayor al máximo permitido, se aborta la orden
                 if projected_loss > max_loss_pct:
                     print(f"🚧  {symbol}: Pérdida proyectada ({projected_loss}) mayor al máximo permitido ({max_loss_pct}). Abortando.")
-                    return             
+                    return False, 0.0             
             # Verificación de margen antes de enviar
-            if not self.risk.verify_margin(float(formatted_qty), current_price, available_capital, leverage=10):
+            if not self.risk.verify_margin(float(formatted_qty), current_price, self.current_available_capital, leverage=10):
                 print(f"🚧  {symbol}: Margen insuficiente para la posición calculada. Abortando.")
-                return
+                return False, 0.0
+            notional = float(formatted_qty) * current_price
+            required_margin = notional / 10
             # Calcular la cantidad invertida en USDT
             usdt_value = float(formatted_qty) * current_price
             usdt_value = f"${usdt_value:.2f} USDT"
@@ -198,10 +204,12 @@ class CryptoOrchestrator:
             # Notifica por Telegram
             self.notifier.trade_alert(symbol, side, usdt_value, fill_price or current_price, notes)
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
+            return True, required_margin
         except Exception as e:
             error_msg = f"❌  Error ejecutando orden para {symbol}: {e}"
             print(error_msg)
             self.notifier.error_alert(error_msg)
+            return False, 0.0
 
     # FUNCTION - Verifica que la orden se haya ejecutado correctamente del lado del exchange
     def _verify_fill(self, order, expected_price, symbol):
@@ -310,7 +318,7 @@ class CryptoOrchestrator:
             self.notifier.error_alert(error_msg)
 
     # FUNCTION - Analiza la moneda y direcciona según corresponde
-    async def analyze_single_crypto(self, symbol, open_symbols, available_capital, debug=False):
+    async def analyze_single_crypto(self, symbol, open_symbols, debug=False):
         if debug:
             print(f"🔍  Empezando análisis de {symbol}...\n")
         # Filtros Rápidos (Sobreexposición y Cooldown)
@@ -361,10 +369,24 @@ class CryptoOrchestrator:
             if debug:
                 print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data['note']}]\n")
         # Ejecuta la orden
-        if total_result >= self.min_conviction:
-            await self.execute_order(symbol, 'buy', total_result, current_price, current_atr, available_capital, notes=notes)
-        elif total_result <= -self.min_conviction:
-            await self.execute_order(symbol, 'sell', total_result, current_price, current_atr, available_capital, notes=notes)
+        if abs(total_result) >= self.min_conviction:
+            side = 'buy' if total_result > 0 else 'sell'
+            # Adquiere el candado antes de operar para evitar choques
+            async with self.trade_lock:
+                # Doble check del límite de posiciones
+                if self.current_open_positions >= self.max_open_positions:
+                    print(f"🛑  Freno dinámico: Límite de {self.max_open_positions} posiciones alcanzado. Ignorando señal de {symbol}.")
+                    return
+                # Ejecuta la orden y evalúa si fue exitosa
+                success, margin_used = await self.execute_order(
+                    symbol, side, total_result, current_price, current_atr, notes=notes
+                )
+                # Si Bybit aceptó la orden, actualiza la memoria instantáneamente
+                if success:
+                    self.current_open_positions += 1
+                    self.current_available_capital -= margin_used
+                    if debug:
+                        print(f"📉  Memoria actualizada: {self.current_open_positions}/{self.max_open_positions} posiciones. Saldo restante: ${self.current_available_capital:.2f}")
 
     # Ciclo Principal
     async def run_cycle(self, debug=False):
@@ -376,6 +398,7 @@ class CryptoOrchestrator:
                 self._write_heartbeat()
                 # Circuit Breaker
                 available_capital, total_equity = await self._fetch_account_balances()
+                self.current_available_capital = available_capital
                 self.circuit_breaker.update_equity(total_equity)
                 if not self.circuit_breaker.can_trade():
                     msg = f"🔐  CIRCUIT BREAKER ACTIVADO. Bot en modo solo-cierre."
@@ -389,9 +412,9 @@ class CryptoOrchestrator:
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
                 open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
                 # Monitoreo de salidas
-                open_count = await self.manage_open_positions(positions, debug)
+                self.current_open_positions = await self.manage_open_positions(positions, debug)
                 # Control del número de posiciones
-                if open_count >= self.max_open_positions:
+                if self.current_open_positions >= self.max_open_positions:
                     print(f"🔐  Se alcanzó el límite de posiciones ({self.max_open_positions}). Bot en modo solo-cierre.\n")
                     self.state.flush()
                     break
@@ -402,7 +425,7 @@ class CryptoOrchestrator:
                 async def limited_analyze(sym):
                     # Inicia el análisis, solo 3 a la vez
                     async with sem:
-                        await self.analyze_single_crypto(sym, open_symbols, available_capital, debug)
+                        await self.analyze_single_crypto(sym, open_symbols, debug)
                 # Ejecuta el análisis asíncronamente
                 await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
                 # Flush de estado para escribir en disco

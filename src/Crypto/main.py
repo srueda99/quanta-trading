@@ -192,7 +192,8 @@ class CryptoOrchestrator:
                 entry_price=actual_entry, 
                 quantity=float(formatted_qty), 
                 strategy=notes,
-                entry_atr_distance_pct=entry_atr_distance_pct
+                entry_atr_distance_pct=entry_atr_distance_pct,
+                sl_price=float(formatted_sl)
             )
             # Registro en el CSV
             self.log_trade(symbol, side.upper(), usdt_value, score, 
@@ -410,7 +411,64 @@ class CryptoOrchestrator:
                     break
                 # Fetch de posiciones
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
-                open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                bybit_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                # Auditoría de estado, verifica que el estado local coincida con el exchange
+                json_symbols = list(self.state.open_positions.keys())
+                for sym in json_symbols:
+                    if sym not in bybit_symbols:
+                        # Recupera la info del State
+                        pos_info = self.state.open_positions.get(sym, {})
+                        qty_audit = pos_info.get('quantity', 0)
+                        entry_audit = pos_info.get('entry_price', 0)
+                        strat_audit = pos_info.get('strategy', 'Unknown')
+                        side_audit = pos_info.get('side', 'buy').lower()
+                        sl_audit = pos_info.get('sl_price', 0)
+                        # Cálculo del PnL y PnL USD asumiendo ejecución en el SL
+                        pnl_usd = 0.0
+                        pnl_pct = 0.0
+                        if entry_audit > 0 and sl_audit > 0:
+                            # Posición Long
+                            if side_audit in ['buy', 'long']:
+                                pnl_usd = (sl_audit - entry_audit) * qty_audit
+                                pnl_pct = (sl_audit - entry_audit) / entry_audit
+                            # Posición Short
+                            else: 
+                                pnl_usd = (entry_audit - sl_audit) * qty_audit
+                                pnl_pct = (entry_audit - sl_audit) / entry_audit
+                        pnl_str = f"{pnl_pct * 100:.2f}%"
+                        msg = f"🧹  Auditoría: {sym} tocó SL en Bybit. Registrando pérdida real: {pnl_str} (${pnl_usd:.2f})"
+                        print(msg)
+                        # Pasa la perdida al Circuit Breaker
+                        self.circuit_breaker.record_trade_result(pnl_usd)
+                        # Registro en CSV con datos exactos
+                        self.log_trade(
+                            symbol=sym, 
+                            side="CLOSE", 
+                            qty=qty_audit, 
+                            score="N/A", 
+                            entry_price=f"{entry_audit:.4f}",
+                            fill_price=f"{sl_audit:.4f}",
+                            pnl=pnl_str,
+                            pnl_usd=f"${pnl_usd:.2f}",
+                            notes=f"SL_EXCHANGE ({strat_audit})"
+                        )
+                        # Notificación a Telegram
+                        self.notifier.trade_alert(
+                            symbol=sym, 
+                            side="SL_EXCHANGE", 
+                            qty=f"{qty_audit}", 
+                            price=sl_audit, 
+                            notes=f"Pérdida registrada: {pnl_str} (${pnl_usd:.2f}). Estrategia: {strat_audit}"
+                        )
+                        # Limpia el archivo state.json local y activa Cooldown
+                        self.state.close_position(sym, trigger_cooldown=True)
+                # Registra posiciones huérfanas
+                for sym in bybit_symbols:
+                    if sym not in json_symbols:
+                        print(f"⚠️   Auditoría: {sym} está en Bybit pero no en JSON. Sincronizando...")
+                        self.state.register_trade(
+                            symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
+                        )
                 # Monitoreo de salidas
                 self.current_open_positions = await self.manage_open_positions(positions, debug)
                 # Control del número de posiciones
@@ -425,7 +483,7 @@ class CryptoOrchestrator:
                 async def limited_analyze(sym):
                     # Inicia el análisis, solo 3 a la vez
                     async with sem:
-                        await self.analyze_single_crypto(sym, open_symbols, debug)
+                        await self.analyze_single_crypto(sym, bybit_symbols, debug)
                 # Ejecuta el análisis asíncronamente
                 await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
                 # Flush de estado para escribir en disco

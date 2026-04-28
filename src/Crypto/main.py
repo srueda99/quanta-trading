@@ -458,7 +458,7 @@ class CryptoOrchestrator:
                             side="SL_EXCHANGE", 
                             qty=f"{qty_audit}", 
                             price=sl_audit, 
-                            notes=f"Pérdida registrada: {pnl_str} (${pnl_usd:.2f}). Estrategia: {strat_audit}"
+                            strategy=strat_audit
                         )
                         # Limpia el archivo state.json local y activa Cooldown
                         self.state.close_position(sym, trigger_cooldown=True)

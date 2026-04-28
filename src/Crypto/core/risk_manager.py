@@ -6,14 +6,15 @@ class RiskManager:
     # FUNCTION - De inicio para obtener los parámetros del JSON
     def __init__(self, config):
         self.risk_pct = config['trading']['position_sizing']['risk_pct_per_trade']
-        self.sl_atr_multiplier = config['risk_management']['sl_atr_multiplier']
+        self.sl_atr_multiplier_momentum = config['risk_management']['sl_atr_multiplier_momentum']
+        self.sl_atr_multiplier_bollinger = config['risk_management']['sl_atr_multiplier_bollinger']
         self.ts_activation_bollinger = config['risk_management']['trailing_activation_pct_bollinger']
         self.ts_distance_bollinger = config['risk_management']['trailing_distance_pct_bollinger']
         self.ts_activation_momentum = config['risk_management']['trailing_activation_pct_momentum']
         self.ts_distance_momentum = config['risk_management']['trailing_distance_pct_momentum']
 
     # FUNCTION - Calcula el SL y la cantidad de la posición
-    def calculate_entry_params(self, side, current_price, atr, available_capital, conviction=5):
+    def calculate_entry_params(self, side, current_price, atr, available_capital, conviction=5, trade_regime="MOMENTUM"):
         # Si no hay capital, no hace cálculos
         if available_capital <= 0 or atr <= 0 or current_price <= 0:
             return 0, current_price
@@ -22,7 +23,10 @@ class RiskManager:
         risk_usd = available_capital * self.risk_pct * conviction_scalar
         # Define el SL basado en el ATR y el multiplicador definido en el JSON
         # Ej: El precio se mueve en promedio $0.5 en cada vela (ATR) y el multiplicador es 2, entonces el SL será de $1.
-        sl_distance = atr * self.sl_atr_multiplier
+        if trade_regime == "MOMENTUM":
+            sl_distance = atr * self.sl_atr_multiplier_momentum
+        else:
+            sl_distance = atr * self.sl_atr_multiplier_bollinger
         if sl_distance <= 0:
             return 0, current_price
         # Define el precio en el cual se pondrá el SL

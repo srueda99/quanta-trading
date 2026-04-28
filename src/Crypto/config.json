@@ -28,10 +28,11 @@
             "1000PEPE/USDT:USDT",
             "1000BONK/USDT:USDT"
         ],
-        "min_conviction_to_trade": 5,
+        "min_conviction_to_trade": 6,
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
         "max_open_positions": 7,
+        "max_open_positions_strategy": 3,
         "cooldown_minutes": 60,
         "position_sizing": {
             "risk_pct_per_trade": 0.01
@@ -77,11 +78,12 @@
         }
     },
     "risk_management": {
-        "sl_atr_multiplier": 1.5,
+        "sl_atr_multiplier_momentum": 1.5,
+        "sl_atr_multiplier_bollinger": 2.0,
         "trailing_activation_pct_momentum": 0.02,
         "trailing_distance_pct_momentum": 0.008,
-        "trailing_activation_pct_bollinger": 0.01,
-        "trailing_distance_pct_bollinger": 0.004,
+        "trailing_activation_pct_bollinger": 0.0125,
+        "trailing_distance_pct_bollinger": 0.006,
         "daily_loss_limit_pct": 0.05,
         "max_consecutive_losses": 5
     }

@@ -17,9 +17,9 @@ class RiskManager:
     def calculate_entry_params(self, side, current_price, atr, available_capital, conviction=5, trade_regime="MOMENTUM"):
         # Si no hay capital, no hace cálculos
         if available_capital <= 0 or atr <= 0 or current_price <= 0:
-            return 0, current_price
+            return 0, current_price, 0, 0, 0
         # Si la convicción es 5, arriesga el 50% del máximo a perder, si es 9 arriesga el 90%
-        conviction_scalar = min(max(conviction, 1), 10) / 10.0
+        conviction_scalar = min(max(abs(conviction), 1), 10) / 10.0
         risk_usd = available_capital * self.risk_pct * conviction_scalar
         # Define el SL basado en el ATR y el multiplicador definido en el JSON
         # Ej: El precio se mueve en promedio $0.5 en cada vela (ATR) y el multiplicador es 2, entonces el SL será de $1.
@@ -28,7 +28,7 @@ class RiskManager:
         else:
             sl_distance = atr * self.sl_atr_multiplier_bollinger
         if sl_distance <= 0:
-            return 0, current_price
+            return 0, current_price, 0, 0, 0
         # Define el precio en el cual se pondrá el SL
         if side.lower() == 'buy':
             sl_price = current_price - sl_distance
@@ -37,7 +37,16 @@ class RiskManager:
         # Calcula la cantidad a comprar.
         # Ej: Si el riesgo es $10 y el SL es $1, se compran 10 unidades.
         quantity = risk_usd / sl_distance
-        return quantity, sl_price
+        # Retorna los valores
+        ts_activation = 0
+        tp = 0
+        if trade_regime == "MOMENTUM":
+            ts_activation = self.ts_activation_momentum
+            tp = self.ts_distance_momentum
+        else:
+            ts_activation = self.ts_activation_bollinger
+            tp = self.ts_distance_bollinger
+        return quantity, sl_price, risk_usd, ts_activation, tp
 
     # FUNCTION - Verifica que el notional de la posición no exceda el margen disponible
     def verify_margin(self, quantity, price, available_margin, leverage=10):

@@ -56,7 +56,7 @@ class BollingerReversion(BaseStrategy):
         prev_upper    = df['Upper_Band'].iloc[-3]
         # Verifica si hay datos suficientes
         if pd.isna(current_lower) or pd.isna(current_rsi):
-            return {"signal": 0, "conviction": 0, "note": "Datos insuficientes"}
+            return {"signal": 0, "conviction": 0, "rsi": "N/A", "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
             # Se valida si el mínimo tocó la banda
@@ -77,8 +77,8 @@ class BollingerReversion(BaseStrategy):
                 elif current_rsi <= (self.rsi_oversold + 10):
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "note": f"RSI muy alto ({current_rsi:.1f})"}
-                return {"signal": 1, "conviction": conviction, "note": "LONG OK"}
+                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto ({current_rsi:.1f})"}
+                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": "LONG OK"}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
             # Se valida si el máximo tocó la banda
@@ -99,7 +99,7 @@ class BollingerReversion(BaseStrategy):
                 elif current_rsi >= (self.rsi_overbought - 10):
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "note": f"RSI muy bajo ({current_rsi:.1f})"}
-                return {"signal": -1, "conviction": conviction, "note": "SHORT OK"}
+                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo ({current_rsi:.1f})"}
+                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": "SHORT OK"}
         # Ninguna condición se cumplió
-        return {"signal": 0, "conviction": 0, "note": "No se cumplieron las condiciones"}
+        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "No se cumplieron las condiciones"}

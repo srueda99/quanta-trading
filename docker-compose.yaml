@@ -24,7 +24,8 @@ services:
       - .env
     volumes:
       # Persistencia del reporte de operaciones
-      - ./crypto_log.csv:/app/crypto_log.csv
+      - ./crypto_trades.csv:/app/crypto_trades.csv
+      - ./crypto_results.csv:/app/crypto_results.csv
       # Persistencia del estado del bot
       - ./state.json:/app/state.json
       # Reescritura de configuración sin recompilar

@@ -135,7 +135,7 @@ class MarketAnalyzer:
         threshold_bollinger = 5
         # Inicializa los valores por defecto
         regime = "SKIP"
-        reason = f"MOM: {momentum_score}/6 | BOL: {bollinger_score}/5 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f} | EMA_SLOPE: {ema_slope:.4f}"
+        reason = f"MOM: {momentum_score}/6 | BOL: {bollinger_score}/5 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f} | EMA_SLOPE: {abs(ema_slope):.4f}"
         # Se obtienen los valores relativos
         bollinger_final = bollinger_score / 5
         momentum_final = momentum_score / 6
@@ -172,7 +172,11 @@ class MarketAnalyzer:
         return {
             "regime": regime,
             "allowed_direction": direction,
+            "adx": current_adx,
             "atr": current_atr,
+            "atr_avg": current_atr_avg,
+            "rvol": current_rvol,
+            "ema_slope": ema_slope,
             "close": current_close,
             "reason": reason
         }

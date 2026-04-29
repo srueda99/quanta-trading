@@ -54,7 +54,7 @@ class MomentumBreakout(BaseStrategy):
         current_atr        = df['ATR'].iloc[-2]
         # Verifica si hay datos suficientes
         if pd.isna(current_resistance) or pd.isna(current_rsi) or pd.isna(current_atr):
-            return {"signal": 0, "conviction": 0, "notes": "Datos insuficientes"}
+            return {"signal": 0, "conviction": 0, "rsi": "N/A", "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
             recent_closes      = df['close'].iloc[-5:-2]
@@ -76,8 +76,8 @@ class MomentumBreakout(BaseStrategy):
                 elif current_rsi <= (self.rsi_max + 10):
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "notes": f"RSI muy alto para pullback ({current_rsi:.1f})"}
-                return {"signal": 1, "conviction": conviction, "notes": "LONG OK"}
+                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto para pullback ({current_rsi:.1f})"}
+                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": "LONG OK"}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
             recent_closes       = df['close'].iloc[-5:-2]
@@ -99,6 +99,6 @@ class MomentumBreakout(BaseStrategy):
                 elif current_rsi >= (self.rsi_min - 10):
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "notes": f"RSI muy bajo para pullback ({current_rsi:.1f})"}
-                return {"signal": -1, "conviction": conviction, "notes": "SHORT OK"}
-        return {"signal": 0, "conviction": 0, "notes": "No se cumplieron las condiciones"}
+                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo para pullback ({current_rsi:.1f})"}
+                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": "SHORT OK"}
+        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "No se cumplieron las condiciones"}

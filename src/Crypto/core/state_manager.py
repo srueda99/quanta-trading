@@ -76,8 +76,9 @@ class StateManager:
         return symbol in self.open_positions
 
     # FUNCTION - Registra una nueva posición abierta
-    def register_trade(self, symbol, side, entry_price, quantity, strategy, entry_atr_distance_pct=0.0, sl_price=0.0):
+    def register_trade(self, trade_id, symbol, side, entry_price, quantity, strategy, entry_atr_distance_pct=0.0, sl_price=0.0):
         self.open_positions[symbol] = {
+            'trade_id': trade_id,
             'side': side,
             'entry_price': entry_price,
             'quantity': quantity,

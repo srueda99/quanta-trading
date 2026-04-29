@@ -28,7 +28,7 @@
             "1000PEPE/USDT:USDT",
             "1000BONK/USDT:USDT"
         ],
-        "min_conviction_to_trade": 6,
+        "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
         "max_open_positions": 7,
@@ -55,27 +55,27 @@
         },
         "atr_filter": {
             "window": 14,
-            "min_atr_pct": 0.004,
+            "min_atr_pct": 0.003,
             "max_atr_pct": 0.05,
-            "atr_factor_bollinger": 1.05,
-            "atr_factor_momentum": 1.1
+            "atr_factor_bollinger": 1.1,
+            "atr_factor_momentum": 1.125
         },
         "ema_trend": {
             "window": 200,
             "min_slope_momentum": 0.001,
-            "max_slope_bollinger": 0.0005,
+            "max_slope_bollinger": 0.0008,
             "slope_lookback": 5
         },
         "adx": {
             "window": 14,
             "min_adx_momentum": 25,
-            "min_adx_bollinger": 24,
+            "min_adx_bollinger": 20,
             "max_adx_bollinger": 35
         },
         "regime": {
             "vol_window": 20,
-            "rvol_expansion": 1.5,
-            "rvol_compression": 1.2,
+            "rvol_expansion": 1.4,
+            "rvol_compression": 1.1,
             "index": -2
         }
     },
@@ -84,8 +84,8 @@
         "sl_atr_multiplier_bollinger": 2.0,
         "trailing_activation_pct_momentum": 0.02,
         "trailing_distance_pct_momentum": 0.008,
-        "trailing_activation_pct_bollinger": 0.0125,
-        "trailing_distance_pct_bollinger": 0.006,
+        "trailing_activation_pct_bollinger": 0.007,
+        "trailing_distance_pct_bollinger": 0.003,
         "daily_loss_limit_pct": 0.05,
         "max_consecutive_losses": 5
     }

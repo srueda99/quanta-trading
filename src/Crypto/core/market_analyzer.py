@@ -14,6 +14,8 @@ class MarketAnalyzer:
         self.atr_window = config['strategy_parameters']['atr_filter']['window']
         self.min_atr_pct = config['strategy_parameters']['atr_filter']['min_atr_pct']
         self.max_atr_pct = config['strategy_parameters']['atr_filter']['max_atr_pct']
+        self.atr_factor_bollinger = config['strategy_parameters']['atr_filter']['atr_factor_bollinger']
+        self.atr_factor_momentum = config['strategy_parameters']['atr_filter']['atr_factor_momentum']
         # Parámetros de EMA
         self.ema_window = config['strategy_parameters']['ema_trend']['window']
         self.min_slope_momentum = config['strategy_parameters']['ema_trend']['min_slope_momentum']
@@ -115,10 +117,10 @@ class MarketAnalyzer:
             # Volumen bajo
             bollinger_score += 2
         # Criterio de ATR
-        if current_atr > current_atr_avg * 1.1:
+        if current_atr > current_atr_avg * self.atr_factor_momentum:
             # Volatilidad alta
-            momentum_score += 1
-        elif current_atr <= current_atr_avg:
+            momentum_score += 2
+        elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
             # Volatilidad baja
             bollinger_score += 1
         # Criterio de EMA
@@ -129,15 +131,18 @@ class MarketAnalyzer:
             # Pendiente casi nula
             bollinger_score += 1
         # Umbrales de aceptación
-        threshold_momentum = 4
-        threshold_bollinger = 4
+        threshold_momentum = 5
+        threshold_bollinger = 5
         # Inicializa los valores por defecto
         regime = "SKIP"
-        reason = f"MOM: {momentum_score}/5 | BOL: {bollinger_score}/5 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f}"
+        reason = f"MOM: {momentum_score}/6 | BOL: {bollinger_score}/5 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f} | EMA_SLOPE: {ema_slope:.4f}"
+        # Se obtienen los valores relativos
+        bollinger_final = bollinger_score / 5
+        momentum_final = momentum_score / 6
         # Revisa si alguna gana con y supera su umbral
-        if momentum_score >= threshold_momentum and momentum_score > bollinger_score and current_rvol >= self.rvol_compression:
+        if momentum_score >= threshold_momentum and momentum_final > bollinger_final and current_rvol >= self.rvol_compression:
             regime = "MOMENTUM"
-        elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score and current_adx <= self.max_adx_bollinger:
+        elif bollinger_score >= threshold_bollinger and bollinger_final > momentum_final and current_adx <= self.max_adx_bollinger:
             regime = "BOLLINGER"
         else:
             return {"regime": "SKIP", "reason": f"Zona gris: {reason}"}

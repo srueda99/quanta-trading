@@ -55,20 +55,22 @@
         },
         "atr_filter": {
             "window": 14,
-            "min_atr_pct": 0.003,
-            "max_atr_pct": 0.05
+            "min_atr_pct": 0.004,
+            "max_atr_pct": 0.05,
+            "atr_factor_bollinger": 1.05,
+            "atr_factor_momentum": 1.1
         },
         "ema_trend": {
             "window": 200,
             "min_slope_momentum": 0.001,
-            "max_slope_bollinger": 0.0008,
+            "max_slope_bollinger": 0.0005,
             "slope_lookback": 5
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 30,
-            "min_adx_bollinger": 25,
-            "max_adx_bollinger": 40
+            "min_adx_momentum": 25,
+            "min_adx_bollinger": 24,
+            "max_adx_bollinger": 35
         },
         "regime": {
             "vol_window": 20,

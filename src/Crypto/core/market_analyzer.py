@@ -161,7 +161,7 @@ class MarketAnalyzer:
             momentum_score += 2 # Volatilidad alta
         elif current_atr > current_atr_avg * self.atr_factor_momentum:
             momentum_score += 1 # Volatilidad normal
-        elif current_atr < current_atr_avg:
+        elif current_atr < current_atr_avg / self.atr_factor_bollinger:
             momentum_score -= 8 # Inoperable en Momentum
         # BOLLINGER
         if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
@@ -170,7 +170,7 @@ class MarketAnalyzer:
             bollinger_score += 3 # Volatilidad baja
         elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
             bollinger_score += 1 # Volatilidad leve
-        elif current_atr > current_atr_avg * self.atr_factor_bollinger:
+        elif current_atr > current_atr_avg * self.atr_factor_momentum:
             bollinger_score -= 8 # Inoperable en Bollinger
 
         # -----------------

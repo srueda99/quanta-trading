@@ -18,7 +18,8 @@ unzip awscliv2.zip
 # Create directory and files for the bot
 mkdir /quanta
 touch /quanta/stocks_log.csv
-touch /quanta/crypto_log.csv
+touch /quanta/crypto_trades.csv
+touch /quanta/crypto_results.csv
 cat > /quanta/state.json << 'EOF'
 {
   "open_positions": {},
@@ -31,7 +32,8 @@ timedatectl set-timezone America/New_York
 # Schedule daily backup of the Trading CSV to S3 at 3:55 PM (Server local time)
 (crontab -l 2>/dev/null; echo "55 15 * * 1-5 /usr/local/bin/aws s3 cp /quanta/stocks_log.csv s3://srueda-private-content/quanta-bot/stocks_log.csv") | crontab -
 # Schedule daily backup of the Crypto CSV to S3 at Midnight (Server local time)
-(crontab -l 2>/dev/null; echo "0 0 * * * /usr/local/bin/aws s3 cp /quanta/crypto_log.csv s3://srueda-private-content/quanta-bot/crypto_log.csv") | crontab -
+(crontab -l 2>/dev/null; echo "0 0 * * * /usr/local/bin/aws s3 cp /quanta/crypto_trades.csv s3://srueda-private-content/quanta-bot/crypto_trades.csv") | crontab -
+(crontab -l 2>/dev/null; echo "0 0 * * * /usr/local/bin/aws s3 cp /quanta/crypto_results.csv s3://srueda-private-content/quanta-bot/crypto_results.csv") | crontab -
 # Create a 2GB Swap file
 fallocate -l 2G /swapfile
 chmod 600 /swapfile

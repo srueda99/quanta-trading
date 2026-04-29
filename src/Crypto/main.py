@@ -22,7 +22,7 @@ class CryptoOrchestrator:
     El cerebro del bot, se encarga de orquestar todos los microservicios y estrategias.
     """
     # FUNCTION - Inicializa el orquestador
-    def __init__(self, config_path="config.json", csv_path="crypto_log.csv", debug=False):
+    def __init__(self, config_path="config.json", csv_trades="crypto_trades.csv", csv_results="crypto_results.csv", debug=False):
         # Carga de Configuración del JSON
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
@@ -55,8 +55,10 @@ class CryptoOrchestrator:
             for sym in self.symbols
         }
         # Crea el CSV para el análisis y monitoreo
-        self.csv_file = csv_path
-        self.init_csv_log()
+        self.csv_trades = csv_trades
+        self.csv_results = csv_results
+        self.init_csv_trades()
+        self.init_csv_results()
         # Heartbeat para Docker healthcheck
         self.heartbeat_file = "heartbeat.txt"
         # Variables de estado dinámico
@@ -73,23 +75,49 @@ class CryptoOrchestrator:
             print(f"❌  Error crítico: No se pudo cargar {path}. Detalles: {e}")
             exit(1)
 
-    # FUNCTION - Inicializa el CSV para el análisis y visualización de datos
-    def init_csv_log(self):
-        if not os.path.exists(self.csv_file):
-            with open(self.csv_file, mode='w', newline='') as file:
+    # FUNCTION - Inicializa el CSV de los trades para el análisis y visualización de datos
+    def init_csv_trades(self):
+        if not os.path.exists(self.csv_trades):
+            with open(self.csv_trades, mode='w', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow(["Timestamp", "Symbol", "Side", "Quantity", "Entry_Price", "Fill_Price", 
-                                 "SL_Price", "Slippage_Pct", "Strategy_Score", "PnL_Pct", "PnL_USD", "Notes"])
+                writer.writerow(["Timestamp", "TradeID", "Symbol", "Side", "EntryPrice", "EntryUSD",
+                                "Strategy", "Score", "StopLossUSD", "TrailingStopActivation",
+                                "TrailingStopTP", "ADX", "ATR", "ATR_AVG", "RVOL", "EMA200", "RSI"])
+    
+    # FUNCTION - Inicializa el CSV de los resultados para el análisis y visualización de datos
+    def init_csv_results(self):
+        if not os.path.exists(self.csv_results):
+            with open(self.csv_results, mode='w', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow(["Timestamp", "TradeID", "Symbol", "Side", "Strategy", "Result", "PnL", "PnL_USD"])
+    
 
     # FUNCTION - Registra una operación en el CSV
-    def log_trade(self, symbol, side, qty, score, entry_price="", fill_price="", sl_price="", 
-                  slippage="", pnl="", pnl_usd="", notes=""):
-        timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    def log_trade(self, trade_id, symbol, side, entry_price, entry_amount, strategy, score, sl="", ts_activation="", tp="", stats=None):
+        timestamp = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
         try:
-            with open(self.csv_file, mode='a', newline='') as file:
+            if stats is None:
+                raise ValueError("No hay estadísticas disponibles")
+            adx = stats.get('adx', 0)
+            atr = stats.get('atr', 0)
+            atr_avg = stats.get('atr_avg', 0)
+            rvol = stats.get('rvol', 0)
+            ema200 = stats.get('ema200', 0)
+            rsi = stats.get('rsi', 0)
+            with open(self.csv_trades, mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([timestamp, symbol, side, qty, entry_price, fill_price, 
-                                 sl_price, slippage, score, pnl, pnl_usd, notes])
+                writer.writerow([timestamp, trade_id, symbol, side, entry_price, entry_amount, strategy, score, 
+                                 sl, ts_activation, tp, adx, atr, atr_avg, rvol, ema200, rsi])
+        except Exception as e:
+            print(f"❌  Error escribiendo en log: {e}")
+
+    # FUNCTION - Registra un resultado en el CSV
+    def log_result(self, trade_id, symbol, side, strategy, result, pnl, pnl_usd):
+        timestamp = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
+        try:
+            with open(self.csv_results, mode='a', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow([timestamp, trade_id, symbol, side, strategy, result, pnl, pnl_usd])
         except Exception as e:
             print(f"❌  Error escribiendo en log: {e}")
 
@@ -134,12 +162,13 @@ class CryptoOrchestrator:
             return 0.0, 0.0
 
     # FUNCTION - Ejecuta la orden
-    async def execute_order(self, symbol, side, score, current_price, atr, notes=""):
+    async def execute_order(self, symbol, side, score, current_price, stats, notes="", trade_regime="MOMENTUM"):
         try:
             # Obtiene los valores de entrada con RiskManager
             conviction = abs(score)
-            quantity, sl_price = self.risk.calculate_entry_params(
-                side, current_price, atr, self.current_available_capital, conviction
+            atr = stats.get('atr', 0)
+            quantity, sl_price, sl, ts_activation, tp = self.risk.calculate_entry_params(
+                side, current_price, atr, self.current_available_capital, conviction, trade_regime
             )
             # Verifica si la cantidad es 0
             if quantity == 0: 
@@ -170,13 +199,13 @@ class CryptoOrchestrator:
             required_margin = notional / 10
             # Calcular la cantidad invertida en USDT
             usdt_value = float(formatted_qty) * current_price
-            usdt_value = f"${usdt_value:.2f} USDT"
+            usdt_value_str = f"${usdt_value:.2f} USDT"
             # Parámetros del Stop Loss del exchange
             params = {
                 'stopLoss': formatted_sl,
                 'positionIdx': 0 
             }
-            print(f"🔥  ENVIANDO ORDEN: {side.upper()} {usdt_value} de {symbol} | SL en: {formatted_sl} (Score: {score})")
+            print(f"🔥  ENVIANDO ORDEN: {side.upper()} {usdt_value_str} de {symbol} | SL en: {formatted_sl} (Score: {score})")
             # Ejecución en Bybit
             order = await asyncio.to_thread(
                 self.account.exchange.create_market_order, symbol, side, formatted_qty, params=params
@@ -184,23 +213,32 @@ class CryptoOrchestrator:
             # Verificación del Fill
             fill_price, slippage_pct = self._verify_fill(order, current_price, symbol)
             # Registro en StateManager
+            trade_id = f"{symbol.split('/')[0]}_{int(time.time())}"
             actual_entry = fill_price or current_price
             entry_atr_distance_pct = abs(actual_entry - sl_price) / actual_entry
             self.state.register_trade(
+                trade_id=trade_id,
                 symbol=symbol, 
                 side=side, 
                 entry_price=actual_entry, 
                 quantity=float(formatted_qty), 
                 strategy=notes,
-                entry_atr_distance_pct=entry_atr_distance_pct
+                entry_atr_distance_pct=entry_atr_distance_pct,
+                sl_price=float(formatted_sl)
             )
             # Registro en el CSV
-            self.log_trade(symbol, side.upper(), usdt_value, score, 
-                          entry_price=f"{current_price:.4f}", 
-                          fill_price=f"{fill_price:.4f}" if fill_price else "N/A",
-                          sl_price=formatted_sl,
-                          slippage=f"{slippage_pct:.4f}%" if slippage_pct is not None else "N/A",
-                          notes=notes)
+            self.log_trade(trade_id=trade_id,
+                          symbol=symbol.replace("/USDT:USDT", ""), 
+                          side=side.upper(),
+                          entry_price=f"{current_price:.4f}",
+                          entry_amount=usdt_value,
+                          strategy=notes.replace(" ", "_"),
+                          score=score,
+                          sl=sl,
+                          ts_activation=ts_activation,
+                          tp=tp,
+                          stats=stats
+            )
             # Notifica por Telegram
             self.notifier.trade_alert(symbol, side, usdt_value, fill_price or current_price, notes)
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
@@ -307,7 +345,15 @@ class CryptoOrchestrator:
             params = {'reduceOnly': True}
             # Ejecuta la orden de cierre
             order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
-            self.log_trade(symbol, "CLOSE", qty, "N/A", pnl=pnl_str, pnl_usd=pnl_usd_str, notes=notes)
+            trade_id = self.state.open_positions.get(symbol, {}).get('trade_id', 'UNKNOWN')
+            self.log_result(
+                trade_id=trade_id,
+                symbol=symbol.replace("/USDT:USDT", ""),
+                side=close_side.upper(),
+                strategy="N/A",
+                result=notes.upper(),
+                pnl=pnl_str,
+                pnl_usd=pnl_usd_str)
             self.notifier.trade_alert(symbol, f"CLOSE ({notes})", qty, 0, notes)
             print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
             # Limpieza del estado local (sin cooldown automático — el orquestador decide)
@@ -339,8 +385,8 @@ class CryptoOrchestrator:
         # Analiza el mercado con el MarketAnalyzer
         market_state = self.analyzer.evaluate_market(df)
         regime = market_state.get('regime')
+        reason = market_state.get('reason')
         if regime == "SKIP": 
-            reason = market_state.get('reason')
             if debug:
                 print(f"⏭️   {symbol} - SKIP.")
                 print(f"    {symbol} - {reason}\n")
@@ -348,17 +394,28 @@ class CryptoOrchestrator:
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
         current_atr = market_state.get('atr')
+        # market_score = market_state.get('score')
+        bypass = market_state.get('bypass')
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
+        rsi_value = "N/A"
         if regime == "MOMENTUM":
-            signal_data = self.momentum_strats[symbol].generate_signal(df, direction)
+            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, bypass)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Momentum Breakout"
+            rsi_value = signal_data['rsi']
+            if debug:
+                print(f"🎖️  {symbol} - {regime}.")
+                print(f"   {symbol} - {reason}\n")
         elif regime == "BOLLINGER":
             signal_data = self.bollinger_strats[symbol].generate_signal(df, direction)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Bollinger Reversion"
+            rsi_value = signal_data['rsi']
+            if debug:
+                print(f"🎖️  {symbol} - {regime}.")
+                print(f"   {symbol} - {reason}\n")
         # Arroja el veredicto del activo
         if total_result != 0:
             print("\n" + "-"*50)
@@ -370,6 +427,14 @@ class CryptoOrchestrator:
                 print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data['note']}]\n")
         # Ejecuta la orden
         if abs(total_result) >= self.min_conviction:
+            stats = {
+                'adx': market_state.get('adx'),
+                'atr': market_state.get('atr'),
+                'atr_avg': market_state.get('atr_avg'),
+                'rvol': market_state.get('rvol'),
+                'ema200': market_state.get('ema_slope'),
+                'rsi': rsi_value
+            }
             side = 'buy' if total_result > 0 else 'sell'
             # Adquiere el candado antes de operar para evitar choques
             async with self.trade_lock:
@@ -379,7 +444,7 @@ class CryptoOrchestrator:
                     return
                 # Ejecuta la orden y evalúa si fue exitosa
                 success, margin_used = await self.execute_order(
-                    symbol, side, total_result, current_price, current_atr, notes=notes
+                    symbol, side, total_result, current_price, stats, notes=notes, trade_regime=regime
                 )
                 # Si Bybit aceptó la orden, actualiza la memoria instantáneamente
                 if success:
@@ -388,7 +453,67 @@ class CryptoOrchestrator:
                     if debug:
                         print(f"📉  Memoria actualizada: {self.current_open_positions}/{self.max_open_positions} posiciones. Saldo restante: ${self.current_available_capital:.2f}")
 
-    # Ciclo Principal
+    # FUNCTION - Verifica que el estado local coincida con el exchange
+    async def fetch_open_positions(self, bybit_symbols):
+        # Auditoría de estado, verifica que el estado local coincida con el exchange
+        json_symbols = list(self.state.open_positions.keys())
+        for sym in json_symbols:
+            if sym not in bybit_symbols:
+                # Recupera la info del State
+                pos_info = self.state.open_positions.get(sym, {})
+                qty_audit = pos_info.get('quantity', 0)
+                entry_audit = pos_info.get('entry_price', 0)
+                strat_audit = pos_info.get('strategy', 'N/A')
+                side_audit = pos_info.get('side', 'buy').lower()
+                sl_audit = pos_info.get('sl_price', 0)
+                # Cálculo del PnL y PnL USD asumiendo ejecución en el SL
+                pnl_usd = 0.0
+                pnl_pct = 0.0
+                if entry_audit > 0 and sl_audit > 0:
+                    # Posición Long
+                    if side_audit in ['buy', 'long']:
+                        pnl_usd = (sl_audit - entry_audit) * qty_audit
+                        pnl_pct = (sl_audit - entry_audit) / entry_audit
+                    # Posición Short
+                    else: 
+                        pnl_usd = (entry_audit - sl_audit) * qty_audit
+                        pnl_pct = (entry_audit - sl_audit) / entry_audit
+                pnl_str = f"{pnl_pct * 100:.2f}%"
+                msg = f"🧹  Auditoría: {sym} tocó SL en Bybit. Registrando pérdida real: {pnl_str} (${pnl_usd:.2f})"
+                print(msg)
+                # Pasa la perdida al Circuit Breaker
+                self.circuit_breaker.record_trade_result(pnl_usd)
+                pnl_usd_str = f"${pnl_usd:.2f}"
+                # Registro en CSV con datos exactos
+                trade_id = self.state.open_positions.get(sym, {}).get('trade_id', 'UNKNOWN')
+                self.log_result(
+                    trade_id=trade_id,
+                    symbol=sym.replace("/USDT:USDT", ""),
+                    side=side_audit.upper(),
+                    strategy=strat_audit,
+                    result="SL",
+                    pnl=pnl_str,
+                    pnl_usd=pnl_usd_str
+                )
+                # Notificación a Telegram
+                self.notifier.trade_alert(
+                    symbol=sym, 
+                    side="SL_EXCHANGE", 
+                    qty=f"{qty_audit}", 
+                    price=sl_audit, 
+                    strategy=strat_audit
+                )
+                # Limpia el archivo state.json local y activa Cooldown
+                self.state.close_position(sym, trigger_cooldown=True)
+        # Registra posiciones huérfanas
+        for sym in bybit_symbols:
+            if sym not in json_symbols:
+                print(f"⚠️   Auditoría: {sym} está en Bybit pero no en JSON. Sincronizando...")
+                self.state.register_trade(
+                    symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
+                )
+
+    # FUNCTION - Ciclo Principal
     async def run_cycle(self, debug=False):
         print("\n" + "="*50)
         print(f"\n🚀  INICIANDO CICLO DE MERCADO CRIPTO [{time.strftime('%X')}]\n")
@@ -405,12 +530,16 @@ class CryptoOrchestrator:
                     print(msg)
                     # Solo gestiona las posiciones abiertas
                     positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
+                    bybit_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                    # Sincroniza los estados
+                    await self.fetch_open_positions(bybit_symbols)
                     await self.manage_open_positions(positions, debug)
                     self.state.flush()
                     break
                 # Fetch de posiciones
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
-                open_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                bybit_symbols = [p['symbol'] for p in positions if float(p['contracts']) > 0]
+                await self.fetch_open_positions(bybit_symbols)
                 # Monitoreo de salidas
                 self.current_open_positions = await self.manage_open_positions(positions, debug)
                 # Control del número de posiciones
@@ -425,9 +554,13 @@ class CryptoOrchestrator:
                 async def limited_analyze(sym):
                     # Inicia el análisis, solo 3 a la vez
                     async with sem:
-                        await self.analyze_single_crypto(sym, open_symbols, debug)
+                        await self.analyze_single_crypto(sym, bybit_symbols, debug)
                 # Ejecuta el análisis asíncronamente
-                await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
+                results = await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
+                # Detecta fallos silenciosos
+                for sym, res in zip(self.symbols, results):
+                    if isinstance(res, Exception):
+                        print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
                 # Flush de estado para escribir en disco
                 self.state.flush()
                 break
@@ -446,7 +579,6 @@ class CryptoOrchestrator:
 def parse_args():
     parser = argparse.ArgumentParser(description="Crypto Trading Bot")
     parser.add_argument('-f', '--config-file', type=str, default="config.json", help='Path to the configuration file')
-    parser.add_argument('-o', '--csv-file', type=str, default="crypto_log.csv", help='Path to the CSV file')
     parser.add_argument('-d', '--debug', action='store_true', help='Enable debug mode')
     return parser.parse_args()
 
@@ -475,7 +607,3 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\n⛔  Bot detenido manualmente.")
-
-# Esta parte está destinada a registrar cambios
-# para activar el job de GitHub Actions
-# --> #

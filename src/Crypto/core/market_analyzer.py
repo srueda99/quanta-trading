@@ -14,6 +14,8 @@ class MarketAnalyzer:
         self.atr_window = config['strategy_parameters']['atr_filter']['window']
         self.min_atr_pct = config['strategy_parameters']['atr_filter']['min_atr_pct']
         self.max_atr_pct = config['strategy_parameters']['atr_filter']['max_atr_pct']
+        self.atr_factor_bollinger = config['strategy_parameters']['atr_filter']['atr_factor_bollinger']
+        self.atr_factor_momentum = config['strategy_parameters']['atr_filter']['atr_factor_momentum']
         # Parámetros de EMA
         self.ema_window = config['strategy_parameters']['ema_trend']['window']
         self.min_slope_momentum = config['strategy_parameters']['ema_trend']['min_slope_momentum']
@@ -97,50 +99,105 @@ class MarketAnalyzer:
             return {"regime": "SKIP", "reason": f"Mercado muerto ({current_atr_pct:.4f})"}
         # Cálculo de la pendiente real de la Media Móvil
         ema_slope = (current_ema - prev_ema) / prev_ema
-        # Detección de régimen por puntuación
+        # SISTEMA DE PUNTUACIÓN PARA EL ANÁLISIS DE REGÍMENES
         momentum_score = 0
         bollinger_score = 0
-        # Criterio de ADX
-        if current_adx >= self.min_adx_momentum:
-            # Tendencia fuerte
-            momentum_score += 2
+        final_score = 0
+        # -----------------
+        # Criterio de ADX 
+        # -----------------
+        # MOMENTUM
+        if current_adx >= self.min_adx_momentum * 1.6:
+            momentum_score += 5  # Tren Bala
+        elif current_adx >= self.min_adx_momentum * 1.3:
+            momentum_score += 3  # Tendencia fuerte
+        elif current_adx >= self.min_adx_momentum:
+            momentum_score += 1  # Tendencia establecida
         elif current_adx <= self.min_adx_bollinger:
-            # Tendencia lateral
-            bollinger_score += 1
+            momentum_score -= 2 # Inoperable en Momentum
+        # BOLLINGER
+        if current_adx <= self.min_adx_bollinger / 1.6:
+            bollinger_score += 3 # Mercado plano
+        elif current_adx <= self.min_adx_bollinger / 1.3:
+            bollinger_score += 2 # Lateralidad clara
+        elif current_adx <= self.min_adx_bollinger:
+            bollinger_score += 1 # Rango ancho
+        elif current_adx >= self.max_adx_bollinger:
+            bollinger_score -= 2 # Inoperable en Bollinger
+
+        # -----------------
         # Criterio de volumen
-        if current_rvol >= self.rvol_expansion:
-            # Volumen alto
-            momentum_score += 1
+        # -----------------
+        # MOMENTUM
+        if current_rvol >= self.rvol_expansion * 3:
+            momentum_score += 5 # Volumen institucional
+        elif current_rvol >= self.rvol_expansion * 2:
+            momentum_score += 3 # Volumen muy alto
+        elif current_rvol >= self.rvol_expansion:
+            momentum_score += 1 # Volumen alto
+        # BOLLINGER
+        if current_rvol <= self.rvol_compression / 1.6:
+            bollinger_score += 5 # Volumen muy bajo
+        elif current_rvol <= self.rvol_compression / 1.3:
+            bollinger_score += 3 # Volumen bajo
         elif current_rvol <= self.rvol_compression:
-            # Volumen bajo
-            bollinger_score += 2
+            bollinger_score += 1 # Volumen normal
+
+        # -----------------
         # Criterio de ATR
-        if current_atr > current_atr_avg * 1.1:
-            # Volatilidad alta
-            momentum_score += 1
-        elif current_atr <= current_atr_avg:
-            # Volatilidad baja
-            bollinger_score += 1
+        # -----------------
+        # MOMENTUM
+        if current_atr > current_atr_avg * (self.atr_factor_momentum * 1.6):
+            momentum_score += 3 # Volatilidad extrema
+        elif current_atr > current_atr_avg * (self.atr_factor_momentum * 1.3):
+            momentum_score += 2 # Volatilidad alta
+        elif current_atr > current_atr_avg * self.atr_factor_momentum:
+            momentum_score += 1 # Volatilidad normal
+        # BOLLINGER
+        if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
+            bollinger_score += 5 # Volatilidad muy baja
+        elif current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.3):
+            bollinger_score += 3 # Volatilidad baja
+        elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
+            bollinger_score += 1 # Volatilidad leve
+
+        # -----------------
         # Criterio de EMA
-        if abs(ema_slope) >= self.min_slope_momentum:
-            # Pendiente fuerte
-            momentum_score += 1
+        # -----------------
+        # MOMENTUM
+        if abs(ema_slope) >= self.min_slope_momentum * 1.6:
+            momentum_score += 3 # Pendiente extrema
+        elif abs(ema_slope) >= self.min_slope_momentum * 1.3:
+            momentum_score += 2 # Pendiente alta
+        elif abs(ema_slope) >= self.min_slope_momentum:
+            momentum_score += 1 # Pendiente normal
+        # BOLLINGER
+        if abs(ema_slope) <= self.max_slope_bollinger / 1.6:
+            bollinger_score += 3 # Pendiente casi nula
+        elif abs(ema_slope) <= self.max_slope_bollinger / 1.3:
+            bollinger_score += 2 # Pendiente muy leve
         elif abs(ema_slope) <= self.max_slope_bollinger:
-            # Pendiente casi nula
-            bollinger_score += 1
+            bollinger_score += 1 # Pendiente leve
+
         # Umbrales de aceptación
-        threshold_momentum = 4
-        threshold_bollinger = 4
+        threshold_momentum = 12
+        threshold_bollinger = 12
+        # Umbral de ByPass
+        momentum_bypass = momentum_score >= 14
         # Inicializa los valores por defecto
+        momentum_score = max(momentum_score,0)
+        bollinger_score = max(bollinger_score,0)
         regime = "SKIP"
-        reason = f"MOM: {momentum_score}/5 | BOL: {bollinger_score}/5"
+        reason = f"MOM: {momentum_score}/16 | BOL: {bollinger_score}/16 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f} | EMA_SLOPE: {abs(ema_slope):.4f}"
         # Revisa si alguna gana con y supera su umbral
-        if momentum_score >= threshold_momentum and momentum_score > bollinger_score and current_rvol >= self.rvol_compression:
+        if momentum_score >= threshold_momentum and momentum_score > bollinger_score:
             regime = "MOMENTUM"
-        elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score and current_adx <= self.max_adx_bollinger:
+            final_score = momentum_score
+        elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score:
             regime = "BOLLINGER"
+            final_score = bollinger_score
         else:
-            return {"regime": "SKIP", "reason": f"Zona gris: {reason} | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f}"}
+            return {"regime": "SKIP", "reason": f"Zona gris: {reason}"}
         # Dirección permitida
         direction = None
         # MOMENTUM
@@ -166,8 +223,14 @@ class MarketAnalyzer:
         # Retorna el régimen y la dirección permitida
         return {
             "regime": regime,
+            "score": final_score,
+            "bypass": momentum_bypass,
             "allowed_direction": direction,
+            "adx": current_adx,
             "atr": current_atr,
+            "atr_avg": current_atr_avg,
+            "rvol": current_rvol,
+            "ema_slope": ema_slope,
             "close": current_close,
             "reason": reason
         }

@@ -32,6 +32,7 @@
         "sleep_interval_seconds": 60,
         "timeframe": "15m",
         "max_open_positions": 7,
+        "max_open_positions_strategy": 3,
         "cooldown_minutes": 60,
         "position_sizing": {
             "risk_pct_per_trade": 0.01
@@ -55,7 +56,9 @@
         "atr_filter": {
             "window": 14,
             "min_atr_pct": 0.003,
-            "max_atr_pct": 0.05
+            "max_atr_pct": 0.05,
+            "atr_factor_bollinger": 1.1,
+            "atr_factor_momentum": 1.125
         },
         "ema_trend": {
             "window": 200,
@@ -65,23 +68,24 @@
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 30,
-            "min_adx_bollinger": 25,
-            "max_adx_bollinger": 40
+            "min_adx_momentum": 24,
+            "min_adx_bollinger": 20,
+            "max_adx_bollinger": 25
         },
         "regime": {
             "vol_window": 20,
-            "rvol_expansion": 1.5,
-            "rvol_compression": 1.2,
+            "rvol_expansion": 1.4,
+            "rvol_compression": 1.1,
             "index": -2
         }
     },
     "risk_management": {
-        "sl_atr_multiplier": 1.5,
+        "sl_atr_multiplier_momentum": 1.5,
+        "sl_atr_multiplier_bollinger": 2.0,
         "trailing_activation_pct_momentum": 0.02,
         "trailing_distance_pct_momentum": 0.008,
-        "trailing_activation_pct_bollinger": 0.01,
-        "trailing_distance_pct_bollinger": 0.004,
+        "trailing_activation_pct_bollinger": 0.007,
+        "trailing_distance_pct_bollinger": 0.003,
         "daily_loss_limit_pct": 0.05,
         "max_consecutive_losses": 5
     }

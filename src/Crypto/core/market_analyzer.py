@@ -30,6 +30,10 @@ class MarketAnalyzer:
         self.vol_window = config['strategy_parameters']['regime']['vol_window']
         self.rvol_expansion = config['strategy_parameters']['regime']['rvol_expansion']
         self.rvol_compression = config['strategy_parameters']['regime']['rvol_compression']
+        # Umbrales de aceptación
+        self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
+        self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
+        self.bypass_threshold = config['strategy_parameters']['thresholds']['bypass_threshold']
         # Índice actual
         self.current_index = config['strategy_parameters']['regime']['index']
 
@@ -114,7 +118,7 @@ class MarketAnalyzer:
         elif current_adx >= self.min_adx_momentum:
             momentum_score += 1  # Tendencia establecida
         elif current_adx <= self.min_adx_bollinger:
-            momentum_score -= 2 # Inoperable en Momentum
+            momentum_score -= 8 # Inoperable en Momentum
         # BOLLINGER
         if current_adx <= self.min_adx_bollinger / 1.6:
             bollinger_score += 3 # Mercado plano
@@ -123,7 +127,7 @@ class MarketAnalyzer:
         elif current_adx <= self.min_adx_bollinger:
             bollinger_score += 1 # Rango ancho
         elif current_adx >= self.max_adx_bollinger:
-            bollinger_score -= 2 # Inoperable en Bollinger
+            bollinger_score -= 8 # Inoperable en Bollinger
 
         # -----------------
         # Criterio de volumen
@@ -135,6 +139,8 @@ class MarketAnalyzer:
             momentum_score += 3 # Volumen muy alto
         elif current_rvol >= self.rvol_expansion:
             momentum_score += 1 # Volumen alto
+        elif current_rvol < self.rvol_compression:
+            momentum_score -= 8 # Inoperable en Momentum
         # BOLLINGER
         if current_rvol <= self.rvol_compression / 1.6:
             bollinger_score += 5 # Volumen muy bajo
@@ -142,6 +148,8 @@ class MarketAnalyzer:
             bollinger_score += 3 # Volumen bajo
         elif current_rvol <= self.rvol_compression:
             bollinger_score += 1 # Volumen normal
+        elif current_rvol > self.rvol_expansion:
+            bollinger_score -= 8 # Inoperable en Bollinger
 
         # -----------------
         # Criterio de ATR
@@ -153,6 +161,8 @@ class MarketAnalyzer:
             momentum_score += 2 # Volatilidad alta
         elif current_atr > current_atr_avg * self.atr_factor_momentum:
             momentum_score += 1 # Volatilidad normal
+        elif current_atr < current_atr_avg:
+            momentum_score -= 8 # Inoperable en Momentum
         # BOLLINGER
         if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
             bollinger_score += 5 # Volatilidad muy baja
@@ -160,6 +170,8 @@ class MarketAnalyzer:
             bollinger_score += 3 # Volatilidad baja
         elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
             bollinger_score += 1 # Volatilidad leve
+        elif current_atr > current_atr_avg * self.atr_factor_bollinger:
+            bollinger_score -= 8 # Inoperable en Bollinger
 
         # -----------------
         # Criterio de EMA
@@ -179,21 +191,17 @@ class MarketAnalyzer:
         elif abs(ema_slope) <= self.max_slope_bollinger:
             bollinger_score += 1 # Pendiente leve
 
-        # Umbrales de aceptación
-        threshold_momentum = 12
-        threshold_bollinger = 12
-        # Umbral de ByPass
-        momentum_bypass = momentum_score >= 14
         # Inicializa los valores por defecto
+        momentum_bypass = momentum_score >= self.bypass_threshold
         momentum_score = max(momentum_score,0)
         bollinger_score = max(bollinger_score,0)
         regime = "SKIP"
         reason = f"MOM: {momentum_score}/16 | BOL: {bollinger_score}/16 | ADX: {current_adx:.1f} | RVOL: {current_rvol:.1f} | ATR/ATR_AVG: {current_atr/current_atr_avg:.2f} | EMA_SLOPE: {abs(ema_slope):.4f}"
         # Revisa si alguna gana con y supera su umbral
-        if momentum_score >= threshold_momentum and momentum_score > bollinger_score:
+        if momentum_score >= self.threshold_momentum and momentum_score > bollinger_score:
             regime = "MOMENTUM"
             final_score = momentum_score
-        elif bollinger_score >= threshold_bollinger and bollinger_score > momentum_score:
+        elif bollinger_score >= self.threshold_bollinger and bollinger_score > momentum_score:
             regime = "BOLLINGER"
             final_score = bollinger_score
         else:

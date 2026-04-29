@@ -79,7 +79,7 @@
             "index": -2
         },
         "thresholds": {
-            "momentum_bypass": 14,
+            "bypass_threshold": 14,
             "momentum_breakout": 9,
             "bollinger_reversion": 9
         }

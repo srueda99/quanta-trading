@@ -33,7 +33,7 @@ class MarketAnalyzer:
         # Umbrales de aceptación
         self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
         self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
-        self.momentum_bypass = config['strategy_parameters']['thresholds']['momentum_bypass']
+        self.bypass_threshold = config['strategy_parameters']['thresholds']['bypass_threshold']
         # Índice actual
         self.current_index = config['strategy_parameters']['regime']['index']
 
@@ -192,7 +192,7 @@ class MarketAnalyzer:
             bollinger_score += 1 # Pendiente leve
 
         # Inicializa los valores por defecto
-        momentum_bypass = momentum_score >= self.momentum_bypass
+        momentum_bypass = momentum_score >= self.bypass_threshold
         momentum_score = max(momentum_score,0)
         bollinger_score = max(bollinger_score,0)
         regime = "SKIP"

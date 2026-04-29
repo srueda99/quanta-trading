@@ -11,7 +11,7 @@ jobs:
     # Se exportan las variables para ser usadas en el JOB 2
     outputs:
       build_stocks: "false"
-      build_crypto: "false"
+      build_crypto: "true"
       deploy_configs: "true"
     steps:
       - name: Print toggles

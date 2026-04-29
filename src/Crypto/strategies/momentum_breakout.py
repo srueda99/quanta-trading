@@ -44,7 +44,7 @@ class MomentumBreakout(BaseStrategy):
         return df
 
     # FUNCTION - Genera la señal de compra o venta
-    def generate_signal(self, df, allowed_direction):
+    def generate_signal(self, df, allowed_direction, bypass):
         df = self.calculate_indicators(df)
         # Obtiene los valores actuales
         current_close      = df['close'].iloc[-2]
@@ -62,7 +62,12 @@ class MomentumBreakout(BaseStrategy):
             pullback_distance  = self.pullback_multiplier * current_atr
             lower_bound = current_resistance - pullback_distance
             upper_bound = current_resistance + pullback_distance
-            in_pullback_zone = lower_bound <= current_close <= upper_bound
+            in_pullback_zone = False
+            # Si la puntuación de MarketAnalyzer fue casi perfecta, hace ByPass del Pullback
+            if bypass:
+                in_pullback_zone = True
+            else:
+                in_pullback_zone = lower_bound <= current_close <= upper_bound
             # Asignacion de conviccion según RSI
             if breakout_confirmed and in_pullback_zone:
                 if current_rsi <= (self.rsi_max - 10):
@@ -85,7 +90,12 @@ class MomentumBreakout(BaseStrategy):
             pullback_distance   = self.pullback_multiplier * current_atr
             lower_bound = current_support - pullback_distance
             upper_bound = current_support + pullback_distance
-            in_pullback_zone = lower_bound <= current_close <= upper_bound
+            in_pullback_zone = False
+            # Si la puntuación de MarketAnalyzer fue casi perfecta, hace ByPass del Pullback
+            if bypass:
+                in_pullback_zone = True
+            else:
+                in_pullback_zone = lower_bound <= current_close <= upper_bound
             # Asignacion de conviccion según RSI
             if breakdown_confirmed and in_pullback_zone:
                 if current_rsi >= (self.rsi_min + 10):

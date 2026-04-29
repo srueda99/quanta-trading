@@ -68,9 +68,9 @@
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 25,
+            "min_adx_momentum": 24,
             "min_adx_bollinger": 20,
-            "max_adx_bollinger": 35
+            "max_adx_bollinger": 25
         },
         "regime": {
             "vol_window": 20,

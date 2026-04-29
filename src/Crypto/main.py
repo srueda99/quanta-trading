@@ -394,12 +394,14 @@ class CryptoOrchestrator:
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
         current_atr = market_state.get('atr')
+        # market_score = market_state.get('score')
+        bypass = market_state.get('bypass')
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
         rsi_value = "N/A"
         if regime == "MOMENTUM":
-            signal_data = self.momentum_strats[symbol].generate_signal(df, direction)
+            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, bypass)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Momentum Breakout"
             rsi_value = signal_data['rsi']

@@ -105,6 +105,17 @@ class CryptoOrchestrator:
             rvol = stats.get('rvol', 0)
             ema200 = stats.get('ema200', 0)
             rsi = stats.get('rsi', 0)
+            # Recortar decimales
+            entry_price = round(entry_price, 4)
+            entry_amount = round(entry_amount, 4)
+            sl = round(sl, 4)
+            adx = round(adx, 4)
+            atr = round(atr, 4)
+            atr_avg = round(atr_avg, 4)
+            rvol = round(rvol, 4)
+            ema200 = round(ema200, 4)
+            rsi = round(rsi, 4)
+            # Escribir en el CSV
             with open(self.csv_trades, mode='a', newline='') as file:
                 writer = csv.writer(file)
                 writer.writerow([timestamp, trade_id, symbol, side, entry_price, entry_amount, strategy, score, 

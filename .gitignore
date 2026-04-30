@@ -9,8 +9,7 @@ __pycache__
 *venv*
 
 # Data
-stocks_log.csv
-crypto_log.csv
+*.csv
 heartbeat.txt
 state.json
 

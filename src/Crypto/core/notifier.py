@@ -53,7 +53,7 @@ class Notifier:
         msg = (
             f"*{side.upper()}* `{symbol}`\n"
             f"*Entrada:* ${price:,.1f}\n"
-            f"*Estrategia:* _{strategy}_"
+            f"*Estrategia:* _{strategy}_\n"
             f"*Score:* {score}"
         )
         self.send(msg, level="TRADE")
@@ -63,7 +63,7 @@ class Notifier:
         msg = (
             f"*{result.upper()}* `{symbol}`\n"
             f"*USD:* {pnl_usd}\n"
-            f"*Porcentaje:* {pnl_pct}\n"
+            f"*Porcentaje:* {pnl_pct}"
         )
         if result == "TS":
             self.send(msg, level="TS")

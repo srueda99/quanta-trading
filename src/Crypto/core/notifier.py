@@ -26,7 +26,9 @@ class Notifier:
                 "INFO": "ℹ️",
                 "WARNING": "⚠️",
                 "ERROR": "🚨",
-                "TRADE": "📊"
+                "TRADE": "📊",
+                "SL": "⭕",
+                "TS": "✅"
             }.get(level, "📌")
             full_message = f"{prefix} *Quanta Bot*\n{message}"
             # Envía el mensaje a través de la API
@@ -47,13 +49,26 @@ class Notifier:
             print(f"❌  Error enviando notificación: {e}")
     
     # FUNCTION - Notificación de los trades
-    def trade_alert(self, symbol, side, qty, price, strategy):
+    def trade_alert(self, symbol, side, price, strategy, score):
         msg = (
             f"*{side.upper()}* `{symbol}`\n"
-            f"Qty: `{qty}` | Price: `${price:,.4f}`\n"
-            f"Strategy: _{strategy}_"
+            f"*Entrada:* ${price:,.1f}\n"
+            f"*Estrategia:* _{strategy}_"
+            f"*Score:* {score}"
         )
         self.send(msg, level="TRADE")
+    
+    # FUNCTION - Notificación de los cierres
+    def close_alert(self, symbol, result, pnl_usd, pnl_pct):
+        msg = (
+            f"*{result.upper()}* `{symbol}`\n"
+            f"*USD:* {pnl_usd}\n"
+            f"*Porcentaje:* {pnl_pct}\n"
+        )
+        if result == "TS":
+            self.send(msg, level="TS")
+        else:
+            self.send(msg, level="SL")
     
     # FUNCTION - Notificación de errores
     def error_alert(self, error_msg):
@@ -62,12 +77,3 @@ class Notifier:
     # FUNCTION - Notificación de circuit breaker
     def circuit_breaker_alert(self, reason):
         self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="ERROR")
-    
-    # FUNCTION - Resumen diario
-    def daily_summary(self, pnl_usd, pnl_pct, trades_count, wins, losses):
-        msg = (
-            f"*Resumen Diario*\n"
-            f"PnL: `${pnl_usd:+,.2f}` (`{pnl_pct:+.2f}%`)\n"
-            f"Trades: `{trades_count}` | W: `{wins}` L: `{losses}`"
-        )
-        self.send(msg, level="INFO")

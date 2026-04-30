@@ -241,7 +241,7 @@ class CryptoOrchestrator:
                           stats=stats
             )
             # Notifica por Telegram
-            self.notifier.trade_alert(symbol, side, usdt_value, fill_price or current_price, notes)
+            self.notifier.trade_alert(symbol.replace("/USDT:USDT", ""), side, usdt_value, notes, score)
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
             return True, required_margin
         except Exception as e:
@@ -327,7 +327,7 @@ class CryptoOrchestrator:
                                             pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str, 
                                             notes=exit_reason)
                     # Se activa el cooldown si la posición se cerró por Stop Loss
-                    is_loss = exit_reason == "SL_FALLBACK"
+                    is_loss = exit_reason == "SL"
                     if is_loss:
                         self.state.trigger_cooldown(symbol)
                         self.circuit_breaker.record_trade_result(current_pnl_usd)
@@ -355,7 +355,7 @@ class CryptoOrchestrator:
                 result=notes.upper(),
                 pnl=pnl_str,
                 pnl_usd=pnl_usd_str)
-            self.notifier.trade_alert(symbol, f"CLOSE ({notes})", qty, 0, notes)
+            self.notifier.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
             print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
             # Limpieza del estado local (sin cooldown automático — el orquestador decide)
             self.state.close_position(symbol, trigger_cooldown=False)
@@ -513,13 +513,7 @@ class CryptoOrchestrator:
                     pnl_usd=pnl_usd_str
                 )
                 # Notificación a Telegram
-                self.notifier.trade_alert(
-                    symbol=sym, 
-                    side="SL_EXCHANGE", 
-                    qty=f"{qty_audit}", 
-                    price=sl_audit, 
-                    strategy=strat_audit
-                )
+                self.notifier.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
                 # Limpia el archivo state.json local y activa Cooldown
                 self.state.close_position(sym, trigger_cooldown=True)
         # Registra posiciones huérfanas

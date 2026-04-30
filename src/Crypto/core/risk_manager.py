@@ -75,13 +75,13 @@ class RiskManager:
             if asset_pnl_pct <= sl_fallback_limit:
                 if debug:
                     print(f"🚨  {symbol} Tocó el Stop Loss")
-                return "SL_FALLBACK"
+                return "SL"
         else:
             # Fallback de emergencia usando el PnL% reportado por el exchange
             if current_pnl_pct <= sl_fallback_limit:
                 if debug:
                     print(f"🚨  {symbol} Tocó el Stop Loss")
-                return "SL_FALLBACK"
+                return "SL"
         # Trailing Stop MOMENTUM
         if trade_regime == "Momentum Breakout":
             if max_pnl_pct >= self.ts_activation_momentum:

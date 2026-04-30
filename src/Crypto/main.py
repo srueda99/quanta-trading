@@ -30,6 +30,7 @@ class CryptoOrchestrator:
         self.sleep_interval = self.config['trading']['sleep_interval_seconds']
         self.timeframe = self.config['trading']['timeframe']
         self.max_open_positions = self.config['trading']['max_open_positions']
+        self.max_open_positions_strategy = self.config['trading']['max_open_positions_strategy']
         self.atr_window = self.config['strategy_parameters']['atr_filter']['window']
         # Abre la conexión al exchange
         self.account = Account()
@@ -424,7 +425,7 @@ class CryptoOrchestrator:
             print("-"*50 + "\n")
         else:
             if debug:
-                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data['note']}]\n")
+                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data.get('note', "N/A")}]\n")
         # Ejecuta la orden
         if abs(total_result) >= self.min_conviction:
             stats = {
@@ -441,6 +442,21 @@ class CryptoOrchestrator:
                 # Doble check del límite de posiciones
                 if self.current_open_positions >= self.max_open_positions:
                     print(f"🛑  Freno dinámico: Límite de {self.max_open_positions} posiciones alcanzado. Ignorando señal de {symbol}.")
+                    return
+                # Obtiene el número de posiciones abiertas por estrategia
+                momentum_trades = 0
+                bollinger_trades = 0
+                for pos_data in self.state.open_positions.values():
+                    saved_strategy = pos_data.get('strategy', '').upper()
+                    if 'MOMENTUM' in saved_strategy:
+                        momentum_trades += 1
+                    elif 'BOLLINGER' in saved_strategy:
+                        bollinger_trades += 1
+                if regime == 'MOMENTUM' and momentum_trades >= self.max_open_positions_strategy:
+                    print(f"🚨  Sobreexposición: Límite de {self.max_open_positions_strategy} posiciones de MOMENTUM alcanzado. Ignorando {symbol}.")
+                    return
+                elif regime == 'BOLLINGER' and bollinger_trades >= self.max_open_positions_strategy:
+                    print(f"🚨  Sobreexposición: Límite de {self.max_open_positions_strategy} posiciones de BOLLINGER alcanzado. Ignorando {symbol}.")
                     return
                 # Ejecuta la orden y evalúa si fue exitosa
                 success, margin_used = await self.execute_order(

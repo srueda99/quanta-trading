@@ -425,7 +425,8 @@ class CryptoOrchestrator:
             print("-"*50 + "\n")
         else:
             if debug:
-                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{signal_data.get('note', "N/A")}]\n")
+                strat_note = signal_data.get('note', 'N/A')
+                print(f"⭕  {symbol} - Veredicto de {regime} con puntaje 0 [{strat_note}]\n")
         # Ejecuta la orden
         if abs(total_result) >= self.min_conviction:
             stats = {

@@ -47,6 +47,8 @@ src/
 │       └── base_strategy.py          # Clase abstracta para las estrategias
 ├── aws/
 │   └── ...                # Archivos de despliegue en AWS con Terrafrom
+├── .github/workflows/
+│   └── deploy.yaml        # Flujo de despliegue en una instancia de AWS
 ├── docker-compose.yaml    # Archivo de configuración de Docker Compose
 └── .gitignore
 ```

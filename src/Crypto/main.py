@@ -90,38 +90,46 @@ class CryptoOrchestrator:
         if not os.path.exists(self.csv_results):
             with open(self.csv_results, mode='w', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow(["Timestamp", "TradeID", "Symbol", "Side", "Strategy", "Result", "PnL", "PnL_USD"])
-    
+                writer.writerow(["Timestamp", "TradeID", "Symbol", "Side", "Strategy", "Result", "PnL", "PnL_USD"]) 
 
     # FUNCTION - Registra una operación en el CSV
-    def log_trade(self, trade_id, symbol, side, entry_price, entry_amount, strategy, score, sl="", ts_activation="", tp="", stats=None):
+    def log_trade(self, trade_id, symbol, side, entry_price, entry_amount, strategy, score, sl=0, ts_activation=0, tp=0, stats=None):
         timestamp = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
         try:
             if stats is None:
                 raise ValueError("No hay estadísticas disponibles")
-            adx = stats.get('adx', 0)
-            atr = stats.get('atr', 0)
-            atr_avg = stats.get('atr_avg', 0)
-            rvol = stats.get('rvol', 0)
-            ema200 = stats.get('ema200', 0)
-            rsi = stats.get('rsi', 0)
-            # Recortar decimales
-            entry_price = round(entry_price, 4)
-            entry_amount = round(entry_amount, 4)
-            sl = round(sl, 4)
-            adx = round(adx, 4)
-            atr = round(atr, 4)
-            atr_avg = round(atr_avg, 4)
-            rvol = round(rvol, 4)
-            ema200 = round(ema200, 4)
-            rsi = round(rsi, 4)
-            # Escribir en el CSV
+            # Parsea a float y redondea los valores
+            def safe_round(value, decimals=4):
+                try:
+                    return round(float(value), decimals)
+                except (ValueError, TypeError):
+                    return 0
+            # Extraer y redondea los valores
+            row = [
+                timestamp, 
+                trade_id, 
+                symbol, 
+                side, 
+                safe_round(entry_price),
+                safe_round(entry_amount),
+                strategy,
+                score,
+                safe_round(sl),
+                ts_activation,
+                tp,
+                safe_round(stats.get('adx', 0)),
+                safe_round(stats.get('atr', 0)),
+                safe_round(stats.get('atr_avg', 0)),
+                safe_round(stats.get('rvol', 0)),
+                safe_round(stats.get('ema200', 0)),
+                safe_round(stats.get('rsi', 0))
+            ]
+            # Escribe en el CSV
             with open(self.csv_trades, mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([timestamp, trade_id, symbol, side, entry_price, entry_amount, strategy, score, 
-                                 sl, ts_activation, tp, adx, atr, atr_avg, rvol, ema200, rsi])
+                writer.writerow(row)
         except Exception as e:
-            print(f"❌  Error escribiendo en log: {e}")
+            print(f"❌ Error escribiendo en log: {e}")
 
     # FUNCTION - Registra un resultado en el CSV
     def log_result(self, trade_id, symbol, side, strategy, result, pnl, pnl_usd):
@@ -411,7 +419,7 @@ class CryptoOrchestrator:
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
-        rsi_value = "N/A"
+        rsi_value = 0.0
         if regime == "MOMENTUM":
             signal_data = self.momentum_strats[symbol].generate_signal(df, direction, bypass)
             total_result = signal_data['signal'] * signal_data['conviction']

@@ -55,7 +55,7 @@ src/
 
 ## VERSIONES
 
-### Version 1.X
+### Versión 1.X
 
 #### v1.0
 
@@ -72,7 +72,7 @@ src/
 - Mejora en el CSV para un posterior análisis de datos (MLOps).
 - Se separó el CSV de los trades del de los resultados.
 
-### v2.X (En Progreso)
+### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.
 - Integración con CloudWatch para un monitoreo completo del bot.

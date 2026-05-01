@@ -1,1 +1,77 @@
-# TRADING BOT
+# QUANTATRADING BOT
+
+## OVERVIEW
+
+Este Bot se despliega usando Docker Compose, las imágenes deben ser creadas anteriormente usando los Dockerfiles de cada carpeta. Para hacer un despliegue completo a AWS se puede usar el archivo `deploy.yaml` en GitHub Actions y agregar los repectivos secretos.
+
+## ESTRUCTURA DE CARPETAS
+
+```
+src/
+├── Crypto/                 # Módulo de trading de criptomonedas
+│   ├── main.py             # Orquestador principal (Bucle principal)
+│   ├── account.py          # Establece la conexión al exchange
+│   ├── monitor.py          # Obtiene todos los datos de los activos y el mercado
+│   ├── config.json         # Parámetros de configuración
+│   ├── Dockerfile          # Dockerfile para la creación de la imagen
+│   ├── .dockerignore
+│   ├── requirements.txt    # Dependencias de Python
+│   ├── core/
+│   │   ├── market_analyzer.py  # Analiza el mercado y decide la estrategia a tomar
+│   │   ├── state_manager.py    # Gestor de estado (posiciones, historial)
+│   │   ├── risk_manager.py     # Gestión de riesgos (posicionamiento, SL)
+│   │   ├── circuit_breaker.py  # Para las operaciones luego de varias pérdidas
+│   │   └── notifier.py         # Notificaciones por Telegram
+│   └── strategies/
+│       ├── momentum_breakout.py      # Estrategia de rupturas de momentum
+│       ├── bollinger_reversion.py    # Estrategia de reversión a la media con Bandas de Bollinger
+│       └── base_strategy.py          # Clase abstracta para las estrategias
+│
+├── Stocks/                 # Módulo de trading de acciones
+│   ├── main.py             # Orquestador principal (Bucle principal)
+│   ├── account.py          # Establece la conexión al exchange
+│   ├── monitor.py          # Obtiene todos los datos de los activos y el mercado
+│   ├── config.json         # Parámetros de configuración
+│   ├── Dockerfile          # Dockerfile para la creación de la imagen
+│   ├── .dockerignore
+│   ├── requirements.txt    # Dependencias de Python
+│   ├── core/
+│   │   ├── market_analyzer.py  # Analiza el mercado y decide la estrategia a tomar
+│   │   ├── state_manager.py    # Gestor de estado (posiciones, historial)
+│   │   ├── risk_manager.py     # Gestión de riesgos (posicionamiento, SL)
+│   │   ├── circuit_breaker.py  # Para las operaciones luego de varias pérdidas
+│   │   └── notifier.py         # Notificaciones por Telegram
+│   └── strategies/
+│       ├── momentum_breakout.py      # Estrategia de rupturas de momentum
+│       ├── bollinger_reversion.py    # Estrategia de reversión a la media con Bandas de Bollinger
+│       └── base_strategy.py          # Clase abstracta para las estrategias
+├── aws/
+│   └── ...                # Archivos de despliegue en AWS con Terrafrom
+├── docker-compose.yaml    # Archivo de configuración de Docker Compose
+└── .gitignore
+```
+
+## VERSIONES
+
+### Version 1.X
+
+#### v1.0
+
+- Versión inicial (Contiene bugs).
+- Condiciones duras para entrar en una operación, lo que hace que el bot sea muy conservador.
+- Despliegue en AWS Con NAT.
+
+#### v1.1
+
+- Se arreglaron varios bugs del código.
+- Se implementó un sistema de puntos en Market Analyzer que aumentó el número de operaciones.
+- Reducción de costos al eliminar el NAT Gateway de AWS.
+- Se guardan los logs en S3.
+- Mejora en el CSV para un posterior análisis de datos (MLOps).
+- Se separó el CSV de los trades del de los resultados.
+
+### v2.X (En Progreso)
+
+- Integración con Lambda para eliminar logs antiguos en S3.
+- Integración con CloudWatch para un monitoreo completo del bot.
+- Aviso de errores críticos a Telegram.

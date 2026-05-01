@@ -366,11 +366,12 @@ class CryptoOrchestrator:
             # Ejecuta la orden de cierre
             order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
             trade_id = self.state.open_positions.get(symbol, {}).get('trade_id', 'UNKNOWN')
+            strategy = self.state.open_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
             self.log_result(
                 trade_id=trade_id,
                 symbol=symbol.replace("/USDT:USDT", ""),
-                side=close_side.upper(),
-                strategy="N/A",
+                side=current_side.upper(),
+                strategy=strategy.replace(" ", "_"),
                 result=notes.upper(),
                 pnl=pnl_str,
                 pnl_usd=pnl_usd_str)
@@ -526,7 +527,7 @@ class CryptoOrchestrator:
                     trade_id=trade_id,
                     symbol=sym.replace("/USDT:USDT", ""),
                     side=side_audit.upper(),
-                    strategy=strat_audit,
+                    strategy=strat_audit.replace(" ", "_"),
                     result="SL",
                     pnl=pnl_str,
                     pnl_usd=pnl_usd_str

@@ -15,6 +15,9 @@
             "QNT/USDT:USDT",
             "TRX/USDT:USDT",
             "ICP/USDT:USDT",
+            "EAT/USDT:USDT",
+            "VVV/USDT:USDT",
+            "ARB/USDT:USDT",
             "AVAX/USDT:USDT",
             "LINK/USDT:USDT",
             "NEAR/USDT:USDT",
@@ -24,6 +27,7 @@
             "ROSE/USDT:USDT",
             "DOGE/USDT:USDT",
             "CELO/USDT:USDT",
+            "AVNT/USDT:USDT",
             "RENDER/USDT:USDT",
             "1000PEPE/USDT:USDT",
             "1000BONK/USDT:USDT"
@@ -56,19 +60,19 @@
         "atr_filter": {
             "window": 14,
             "min_atr_pct": 0.0025,
-            "max_atr_pct": 0.07,
+            "max_atr_pct": 0.075,
             "atr_factor_bollinger": 1.1,
-            "atr_factor_momentum": 1.125
+            "atr_factor_momentum": 1.075
         },
         "ema_trend": {
             "window": 200,
-            "min_slope_momentum": 0.001,
+            "min_slope_momentum": 0.0009,
             "max_slope_bollinger": 0.0008,
             "slope_lookback": 5
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 24,
+            "min_adx_momentum": 23,
             "min_adx_bollinger": 20,
             "max_adx_bollinger": 25
         },

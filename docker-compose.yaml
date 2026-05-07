@@ -20,7 +20,7 @@ services:
     image: 010258905019.dkr.ecr.ap-northeast-1.amazonaws.com/quanta-crypto:latest
     container_name: quanta-crypto-bot
     restart: always
-    # command: ["python3", "main.py", "--debug"]
+    command: ["python3", "main.py", "--debug"]
     env_file:
       - .env
     volumes:

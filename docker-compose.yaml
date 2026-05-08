@@ -1,4 +1,4 @@
-version: '3.8'
+version: "3.8"
 
 services:
   # # Bot de trading de acciones (deshabilitado por ahora)

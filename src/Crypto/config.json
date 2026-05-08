@@ -44,9 +44,11 @@
         "momentum_pullback": {
             "lookback": 20,
             "rsi_window": 14,
-            "rsi_max": 80,
-            "rsi_min": 30,
-            "pullback_multiplier": 0.75
+            "rsi_max": 75,
+            "rsi_min": 35,
+            "market_weight": 0.60,
+            "pullback_weight": 0.15,
+            "rsi_weight": 0.25
         },
         "bollinger_reversion": {
             "window": 20,
@@ -60,29 +62,28 @@
             "min_atr_pct": 0.0025,
             "max_atr_pct": 0.075,
             "atr_factor_bollinger": 1.1,
-            "atr_factor_momentum": 1.075
+            "atr_factor_momentum": 1.0
         },
         "ema_trend": {
             "window": 200,
-            "min_slope_momentum": 0.0009,
-            "max_slope_bollinger": 0.0008,
+            "min_slope_momentum": 0.0005,
+            "max_slope_bollinger": 0.0007,
             "slope_lookback": 5
         },
         "adx": {
             "window": 14,
-            "min_adx_momentum": 23,
+            "min_adx_momentum": 22,
             "min_adx_bollinger": 20,
             "max_adx_bollinger": 25
         },
         "regime": {
             "vol_window": 20,
-            "rvol_expansion": 1.4,
+            "rvol_expansion": 1.25,
             "rvol_compression": 1.1,
             "index": -2
         },
         "thresholds": {
-            "bypass_threshold": 14,
-            "momentum_breakout": 9,
+            "momentum_breakout": 7,
             "bollinger_reversion": 9
         }
     },

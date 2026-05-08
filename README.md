@@ -77,9 +77,12 @@ src/
 - Se cambió la condición dura de Pullback en Momentum por un sistema de puntos.
 - Se agregaron notas para cada nivel de RSI.
 - Se buscó incentivar el Momentum Breakout.
+- Cambio más estricto en SHORT para Bollinger.
+- Verifica la Macrotendencia Económica en SHORT.
 
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.
 - Integración con CloudWatch para un monitoreo completo del bot.
 - Aviso de errores críticos a Telegram.
+- Cooldown por símbolo, estrategia y dirección.

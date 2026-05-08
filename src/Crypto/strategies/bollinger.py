@@ -93,7 +93,7 @@ class BollingerReversion(BaseStrategy):
             recent_highs = df['high'].iloc[-5:-2]
             recent_upper = df['Upper_Band'].iloc[-5:-2]
             band_was_touched = (recent_highs >= recent_upper).any()
-            price_reversed   = current_close < current_upper * 1.0025
+            price_reversed   = current_close < current_upper # * 0.9975 # Descomentar si el WinRate de SHORT es muy bajo.
             # Se genera la señal con su convicción
             if band_was_touched and price_reversed:
                 if current_rsi >= (self.rsi_overbought + 10):

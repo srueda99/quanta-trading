@@ -223,9 +223,13 @@ class MarketAnalyzer:
                 direction = "LONG"
             # Si el precio está por encima de la media móvil, es SHORT
             elif current_close > current_sma:
-                direction = "SHORT"
+                # Verifica si hay una macrotendencia bajista
+                if (current_close < current_ema) or (ema_slope < 0) or (current_sma < current_ema):
+                    direction = "SHORT"
+                else:
+                    return {"regime": "SKIP", "reason": "Macrotendencia alcista en zona de reversión"}
             else:
-                return {"regime": "SKIP", "reason": "Precio en media"}
+                return {"regime": "SKIP", "reason": "Precio en la media móvil"}
         # Retorna el régimen y la dirección permitida
         return {
             "regime": regime,

@@ -35,9 +35,9 @@ timedatectl set-timezone America/New_York
 (crontab -l 2>/dev/null; echo "0 0 * * * /usr/local/bin/aws s3 cp /quanta/crypto_trades.csv s3://srueda-private-content/quanta-bot/crypto_trades.csv") | crontab -
 (crontab -l 2>/dev/null; echo "0 0 * * * /usr/local/bin/aws s3 cp /quanta/crypto_results.csv s3://srueda-private-content/quanta-bot/crypto_results.csv") | crontab -
 # Schedule daily backup of the Logs to S3 at Midnight (Server local time)
-(crontab -l 2>/dev/null; echo "0 0 * * * cd /quanta && docker-compose logs --tail=10000 > /quanta/logs/\$(date +\%Y-\%m-\%d).log && aws s3 cp /quanta/logs/\$(date +\%Y-\%m-\%d).log s3://srueda-private-content/quanta-bot/logs/") | crontab -
+(crontab -l 2>/dev/null; echo "0 */8 * * * cd /quanta && docker-compose logs --tail=1500 > /quanta/logs/\$(date +\%Y-\%m-\%d-\%H).log && aws s3 cp /quanta/logs/\$(date +\%Y-\%m-\%d-\%H).log s3://srueda-private-content/quanta-bot/logs/") | crontab -
 # Clean logs folder weekly
-(crontab -l 2>/dev/null; echo "10 0 * * 1 /usr/bin/find /quanta/logs -name '*.log' -type f -mtime +7 -delete") | crontab -
+(crontab -l 2>/dev/null; echo "10 0 * * 1 /usr/bin/find /quanta/logs -name '*.log' -type f -mtime +3 -delete") | crontab -
 # Create a 2GB Swap file
 fallocate -l 2G /swapfile
 chmod 600 /swapfile

@@ -46,13 +46,24 @@ class CryptoOrchestrator:
         p_mom = self.config['strategy_parameters']['momentum_pullback']
         p_boll = self.config['strategy_parameters']['bollinger_reversion']
         self.momentum_strats = {
-            sym: MomentumBreakout(sym, lookback=p_mom['lookback'], rsi_window=p_mom['rsi_window'], rsi_max=p_mom['rsi_max'], rsi_min=p_mom['rsi_min'], pullback_multiplier=p_mom['pullback_multiplier'], atr_window=self.atr_window) 
+            sym: MomentumBreakout(symbol=sym,
+                                lookback=p_mom['lookback'],
+                                rsi_window=p_mom['rsi_window'],
+                                rsi_max=p_mom['rsi_max'],
+                                rsi_min=p_mom['rsi_min'],
+                                atr_window=self.atr_window,
+                                market_weight=p_mom['market_weight'],
+                                pullback_weight=p_mom['pullback_weight'],
+                                rsi_weight=p_mom['rsi_weight'])
             for sym in self.symbols
         }
         self.bollinger_strats = {
-            sym: BollingerReversion(sym, window=p_boll['window'], std_dev=p_boll['std_dev'], 
-                                    rsi_window=p_boll['rsi_window'], rsi_oversold=p_boll['rsi_oversold'], 
-                                    rsi_overbought=p_boll['rsi_overbought']) 
+            sym: BollingerReversion(symbol=sym,
+                                    window=p_boll['window'],
+                                    std_dev=p_boll['std_dev'], 
+                                    rsi_window=p_boll['rsi_window'],
+                                    rsi_oversold=p_boll['rsi_oversold'], 
+                                    rsi_overbought=p_boll['rsi_overbought'])
             for sym in self.symbols
         }
         # Crea el CSV para el análisis y monitoreo
@@ -414,15 +425,13 @@ class CryptoOrchestrator:
             return
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
-        current_atr = market_state.get('atr')
-        # market_score = market_state.get('score')
-        bypass = market_state.get('bypass')
+        market_score = market_state.get('score')
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
         rsi_value = 0.0
         if regime == "MOMENTUM":
-            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, bypass)
+            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, market_score)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Momentum Breakout"
             rsi_value = signal_data['rsi']
@@ -430,7 +439,7 @@ class CryptoOrchestrator:
                 print(f"🎖️  {symbol} - {regime}.")
                 print(f"   {symbol} - {reason}\n")
         elif regime == "BOLLINGER":
-            signal_data = self.bollinger_strats[symbol].generate_signal(df, direction)
+            signal_data = self.bollinger_strats[symbol].generate_signal(df, direction, market_score)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Bollinger Reversion"
             rsi_value = signal_data['rsi']

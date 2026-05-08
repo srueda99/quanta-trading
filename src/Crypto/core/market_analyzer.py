@@ -33,7 +33,6 @@ class MarketAnalyzer:
         # Umbrales de aceptación
         self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
         self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
-        self.bypass_threshold = config['strategy_parameters']['thresholds']['bypass_threshold']
         # Índice actual
         self.current_index = config['strategy_parameters']['regime']['index']
 
@@ -161,7 +160,7 @@ class MarketAnalyzer:
             momentum_score += 2 # Volatilidad alta
         elif current_atr > current_atr_avg * self.atr_factor_momentum:
             momentum_score += 1 # Volatilidad normal
-        elif current_atr < current_atr_avg / self.atr_factor_bollinger:
+        elif current_atr < current_atr_avg / (self.atr_factor_momentum + 0.1):
             momentum_score -= 8 # Inoperable en Momentum
         # BOLLINGER
         if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
@@ -170,7 +169,7 @@ class MarketAnalyzer:
             bollinger_score += 3 # Volatilidad baja
         elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
             bollinger_score += 1 # Volatilidad leve
-        elif current_atr > current_atr_avg * self.atr_factor_momentum:
+        elif current_atr > current_atr_avg * (self.atr_factor_bollinger + 0.05):
             bollinger_score -= 8 # Inoperable en Bollinger
 
         # -----------------
@@ -192,7 +191,6 @@ class MarketAnalyzer:
             bollinger_score += 1 # Pendiente leve
 
         # Inicializa los valores por defecto
-        momentum_bypass = momentum_score >= self.bypass_threshold
         momentum_score = max(momentum_score,0)
         bollinger_score = max(bollinger_score,0)
         regime = "SKIP"
@@ -232,7 +230,6 @@ class MarketAnalyzer:
         return {
             "regime": regime,
             "score": final_score,
-            "bypass": momentum_bypass,
             "allowed_direction": direction,
             "adx": current_adx,
             "atr": current_atr,

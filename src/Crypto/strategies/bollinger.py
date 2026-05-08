@@ -41,8 +41,11 @@ class BollingerReversion(BaseStrategy):
         return df
 
     # FUNCTION - Genera la señal de compra o venta
-    def generate_signal(self, df, allowed_direction):
+    def generate_signal(self, df, allowed_direction, score):
         df = self.calculate_indicators(df)
+        # Se inicializan variables
+        rsi_note = ""
+        conviction = 0
         # Se obtienen los valores actuales
         current_close = df['close'].iloc[-2]
         current_lower = df['Lower_Band'].iloc[-2]
@@ -68,17 +71,22 @@ class BollingerReversion(BaseStrategy):
             if band_was_touched and price_reversed:
                 if current_rsi <= (self.rsi_oversold - 10):
                     conviction = 9
+                    rsi_note = "RSI Pleno"
                 elif current_rsi <= (self.rsi_oversold - 5):
                     conviction = 8
+                    rsi_note = "RSI Bueno"
                 elif current_rsi <= self.rsi_oversold:
                     conviction = 7
+                    rsi_note = "RSI Neutro"
                 elif current_rsi <= (self.rsi_oversold + 5):
+                    rsi_note = "RSI Alto"
                     conviction = 6
                 elif current_rsi <= (self.rsi_oversold + 10):
+                    rsi_note = "RSI Sobrecalentado"
                     conviction = 5
                 else:
                     return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto ({current_rsi:.1f})"}
-                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": "LONG OK"}
+                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
             # Se valida si el máximo tocó la banda
@@ -90,16 +98,21 @@ class BollingerReversion(BaseStrategy):
             if band_was_touched and price_reversed:
                 if current_rsi >= (self.rsi_overbought + 10):
                     conviction = 9
+                    rsi_note = "RSI Pleno"
                 elif current_rsi >= (self.rsi_overbought + 5):
                     conviction = 8
+                    rsi_note = "RSI Bueno"
                 elif current_rsi >= self.rsi_overbought:
                     conviction = 7
+                    rsi_note = "RSI Neutro"
                 elif current_rsi >= (self.rsi_overbought - 5):
                     conviction = 6
+                    rsi_note = "RSI Bajo"
                 elif current_rsi >= (self.rsi_overbought - 10):
+                    rsi_note = "RSI Sobrevendido"
                     conviction = 5
                 else:
                     return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo ({current_rsi:.1f})"}
-                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": "SHORT OK"}
+                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
         # Ninguna condición se cumplió
-        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "No se cumplieron las condiciones"}
+        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "El precio no se encuentra en una zona de reversión"}

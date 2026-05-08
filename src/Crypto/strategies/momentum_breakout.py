@@ -9,14 +9,16 @@ class MomentumBreakout(BaseStrategy):
     se espera que continúe esa tendencia.
     """
     # FUNCTION - Inicializa la estrategia
-    def __init__(self, symbol, lookback=20, rsi_window=14, rsi_max=80, rsi_min=30, pullback_multiplier=0.5, atr_window=14):
+    def __init__(self, symbol, lookback=20, rsi_window=14, rsi_max=75, rsi_min=50, atr_window=14, market_weight=0.5, pullback_weight=0.25, rsi_weight=0.25):
         super().__init__(symbol)
         self.lookback = lookback
         self.rsi_window = rsi_window
         self.rsi_max = rsi_max
         self.rsi_min = rsi_min
-        self.pullback_multiplier = pullback_multiplier
         self.atr_window = atr_window
+        self.market_weight = market_weight
+        self.pullback_weight = pullback_weight
+        self.rsi_weight = rsi_weight
 
     # FUNCTION - Calcula los indicadores necesarios para la estrategia
     def calculate_indicators(self, df):
@@ -44,8 +46,14 @@ class MomentumBreakout(BaseStrategy):
         return df
 
     # FUNCTION - Genera la señal de compra o venta
-    def generate_signal(self, df, allowed_direction, bypass):
+    def generate_signal(self, df, allowed_direction, market_score):
         df = self.calculate_indicators(df)
+        # Inicialización de variables
+        pullback_score = 0
+        rsi_score      = 0
+        conviction     = 0
+        pullback_note  = ""
+        rsi_note       = ""
         # Obtiene los valores actuales
         current_close      = df['close'].iloc[-2]
         current_resistance = df['Resistance'].iloc[-2]
@@ -57,58 +65,119 @@ class MomentumBreakout(BaseStrategy):
             return {"signal": 0, "conviction": 0, "rsi": "N/A", "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
-            recent_closes      = df['close'].iloc[-5:-2]
-            breakout_confirmed = (recent_closes > current_resistance).any()
-            pullback_distance  = self.pullback_multiplier * current_atr
-            lower_bound = current_resistance - pullback_distance
-            upper_bound = current_resistance + pullback_distance
-            in_pullback_zone = False
-            # Si la puntuación de MarketAnalyzer fue casi perfecta, hace ByPass del Pullback
-            if bypass:
-                in_pullback_zone = True
-            else:
-                in_pullback_zone = lower_bound <= current_close <= upper_bound
-            # Asignacion de conviccion según RSI
-            if breakout_confirmed and in_pullback_zone:
-                if current_rsi <= (self.rsi_max - 10):
-                    conviction = 9
-                elif current_rsi <= (self.rsi_max - 5):
-                    conviction = 8
-                elif current_rsi < self.rsi_max:
-                    conviction = 7
-                elif current_rsi <= (self.rsi_max + 5):
-                    conviction = 6
-                elif current_rsi <= (self.rsi_max + 10):
-                    conviction = 5
+            recent_highs       = df['high'].iloc[-5:-2]
+            breakout_confirmed = (recent_highs > current_resistance).any()
+            if breakout_confirmed:
+                # Asignación de convicción según Pullback
+                baseline = current_resistance
+                if baseline <= current_close <= (baseline + 0.5 * current_atr):
+                    pullback_score = 9
+                    pullback_note = "Golden Zone"
+                elif (baseline + 0.5 * current_atr) < current_close <= (baseline + 1.5 * current_atr):
+                    pullback_score = 8
+                    pullback_note = "Pullback Superficial"
+                elif (baseline - 0.5 * current_atr) <= current_close < baseline:
+                    pullback_score = 7
+                    pullback_note = "Pullback Profundo"
+                elif (baseline + 1.5 * current_atr) < current_close <= (baseline + 2.0 * current_atr):
+                    pullback_score = 4
+                    pullback_note = "Sin Pullback"
+                elif current_close > (baseline + 2.0 * current_atr):
+                    pullback_score = 2
+                    pullback_note = "Sobreextendido (FOMO)"
                 else:
-                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto para pullback ({current_rsi:.1f})"}
-                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": "LONG OK"}
+                    pullback_score = 0
+                    pullback_note = "Estructura Rota"
+                # Asignacion de convicción según RSI
+                if current_rsi <= (self.rsi_max - 10):
+                    rsi_score = 9
+                    rsi_note = "RSI Pleno"
+                elif current_rsi <= (self.rsi_max - 5):
+                    rsi_score = 8
+                    rsi_note = "RSI Bueno"
+                elif current_rsi <= self.rsi_max:
+                    rsi_score = 7
+                    rsi_note = "RSI Neutro"
+                elif current_rsi <= (self.rsi_max + 5):
+                    rsi_score = 6
+                    rsi_note = "RSI Alto"
+                elif current_rsi <= (self.rsi_max + 10):
+                    rsi_score = 5
+                    rsi_note = "RSI Sobrecalentado"
+                else:
+                    rsi_score = 0
+                    rsi_note = f"RSI en Zona de Peligro ({current_rsi:.1f})"
+            else:
+                return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "Aún no se ha dado la ruptura de la resistencia"}
+            # Escalar el Market Score
+            normalized_market_score = (market_score / 16) * 9
+            # Calcula la convicción según los pesos asignados
+            conviction = (self.market_weight * normalized_market_score) + \
+                         (self.pullback_weight * pullback_score) + \
+                         (self.rsi_weight * rsi_score)
+            conviction = int(round(conviction))
+            # Castigo de RSI y Pullback en 0
+            if rsi_score == 0 or pullback_score == 0:
+                conviction = 0
+            # Generación de señal
+            return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": f"{pullback_note} & {rsi_note}"}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
-            recent_closes       = df['close'].iloc[-5:-2]
-            breakdown_confirmed = (recent_closes < current_support).any()
-            pullback_distance   = self.pullback_multiplier * current_atr
-            lower_bound = current_support - pullback_distance
-            upper_bound = current_support + pullback_distance
-            in_pullback_zone = False
-            # Si la puntuación de MarketAnalyzer fue casi perfecta, hace ByPass del Pullback
-            if bypass:
-                in_pullback_zone = True
-            else:
-                in_pullback_zone = lower_bound <= current_close <= upper_bound
-            # Asignacion de conviccion según RSI
-            if breakdown_confirmed and in_pullback_zone:
-                if current_rsi >= (self.rsi_min + 10):
-                    conviction = 9
-                elif current_rsi >= (self.rsi_min + 5):
-                    conviction = 8
-                elif current_rsi >= self.rsi_min:
-                    conviction = 7
-                elif current_rsi >= (self.rsi_min - 5):
-                    conviction = 6
-                elif current_rsi >= (self.rsi_min - 10):
-                    conviction = 5
+            recent_lows        = df['low'].iloc[-5:-2]
+            breakout_confirmed = (recent_lows < current_support).any()
+            if breakout_confirmed:
+                # Asignación de convicción según Pullback
+                baseline = current_support
+                if (baseline - 0.5 * current_atr) <= current_close <= baseline:
+                    pullback_score = 9
+                    pullback_note = "Golden Zone"
+                elif (baseline - 1.5 * current_atr) <= current_close < (baseline - 0.5 * current_atr):
+                    pullback_score = 8
+                    pullback_note = "Pullback Superficial"
+                elif baseline < current_close <= (baseline + 0.5 * current_atr):
+                    pullback_score = 7
+                    pullback_note = "Pullback Profundo"
+                elif (baseline - 2.0 * current_atr) <= current_close < (baseline - 1.5 * current_atr):
+                    pullback_score = 4
+                    pullback_note = "Sin Pullback"
+                elif current_close < (baseline - 2.0 * current_atr):
+                    pullback_score = 2
+                    pullback_note = "Sobreextendido (Panic)"
                 else:
-                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo para pullback ({current_rsi:.1f})"}
-                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": "SHORT OK"}
-        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "No se cumplieron las condiciones"}
+                    pullback_score = 0
+                    pullback_note = "Estructura Rota"
+                # Asignacion de convicción según RSI
+                if current_rsi >= (self.rsi_min + 10):
+                    rsi_score = 9
+                    rsi_note = "RSI Pleno"
+                elif current_rsi >= (self.rsi_min + 5):
+                    rsi_score = 8
+                    rsi_note = "RSI Bueno"
+                elif current_rsi >= self.rsi_min:
+                    rsi_score = 7
+                    rsi_note = "RSI Neutro"
+                elif current_rsi >= (self.rsi_min - 5):
+                    rsi_score = 6
+                    rsi_note = "RSI Bajo"
+                elif current_rsi >= (self.rsi_min - 10):
+                    rsi_score = 5
+                    rsi_note = "RSI Sobrevendido"
+                else:
+                    rsi_score = 0
+                    rsi_note = f"RSI en Zona de Peligro ({current_rsi:.1f})"
+            else:
+                return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "Aún no se ha dado la ruptura del soporte"}
+            # Escalar el Market Score
+            normalized_market_score = (market_score / 16) * 9
+            # Calcula la convicción según los pesos asignados
+            conviction = (self.market_weight * normalized_market_score) + \
+                         (self.pullback_weight * pullback_score) + \
+                         (self.rsi_weight * rsi_score)
+            conviction = int(round(conviction))
+            # Castigo de RSI y Pullback en 0
+            if rsi_score == 0 or pullback_score == 0:
+                conviction = 0
+            # Generación de señal
+            return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": f"{pullback_note} & {rsi_note}"}
+        else:
+            return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "No se cumplieron las condiciones"}

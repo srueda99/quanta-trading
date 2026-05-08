@@ -72,6 +72,12 @@ src/
 - Mejora en el CSV para un posterior análisis de datos (MLOps).
 - Se separó el CSV de los trades del de los resultados.
 
+#### v1.2
+
+- Se cambió la condición dura de Pullback en Momentum por un sistema de puntos.
+- Se agregaron notas para cada nivel de RSI.
+- Se buscó incentivar el Momentum Breakout.
+
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.

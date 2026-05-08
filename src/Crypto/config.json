@@ -67,7 +67,7 @@
         "ema_trend": {
             "window": 200,
             "min_slope_momentum": 0.0005,
-            "max_slope_bollinger": 0.0007,
+            "max_slope_bollinger": 0.0008,
             "slope_lookback": 5
         },
         "adx": {

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from notifier import Notifier
+from .notifier import Notifier
 
 class CircuitBreaker:
     """

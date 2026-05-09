@@ -12,7 +12,7 @@ jobs:
     outputs:
       build_stocks: "false"
       build_crypto: "true"
-      deploy_configs: "false"
+      deploy_configs: "true"
     steps:
       - name: Print toggles
         run: |

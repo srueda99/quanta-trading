@@ -85,6 +85,7 @@ class CryptoOrchestrator:
                 return json.load(file)
         except Exception as e:
             print(f"❌  Error crítico: No se pudo cargar {path}. Detalles: {e}")
+            self.notifier.error_alert(f"Error crítico: No se pudo cargar {path}")
             exit(1)
 
     # FUNCTION - Inicializa el CSV de los trades para el análisis y visualización de datos
@@ -140,7 +141,8 @@ class CryptoOrchestrator:
                 writer = csv.writer(file)
                 writer.writerow(row)
         except Exception as e:
-            print(f"❌ Error escribiendo en log: {e}")
+            print(f"❌  Error escribiendo en log: {e}")
+            self.notifier.error_alert(f"Error escribiendo en el log de trades")
 
     # FUNCTION - Registra un resultado en el CSV
     def log_result(self, trade_id, symbol, side, strategy, result, pnl, pnl_usd):
@@ -151,6 +153,7 @@ class CryptoOrchestrator:
                 writer.writerow([timestamp, trade_id, symbol, side, strategy, result, pnl, pnl_usd])
         except Exception as e:
             print(f"❌  Error escribiendo en log: {e}")
+            self.notifier.error_alert(f"Error escribiendo en el log de resultados")
 
     # FUNCTION - Escribe el archivo de heartbeat para Docker healthcheck
     def _write_heartbeat(self):
@@ -172,6 +175,7 @@ class CryptoOrchestrator:
                 return float(usdt.get('free') or 0.0)
         except Exception as e:
             print(f"❌  Error obteniendo balance: {e}")
+            self.notifier.error_alert(f"Error obteniendo balance")
             return 0.0
 
     # FUNCTION - Obtiene el capital libre y el capital total tras cada ciclo
@@ -189,7 +193,8 @@ class CryptoOrchestrator:
                 usdt = balance.get('USDT', {})
                 return float(usdt.get('free') or 0.0), float(usdt.get('total') or 0.0)
         except Exception as e:
-            print(f"❌ Error obteniendo balances: {e}")
+            print(f"❌  Error obteniendo balances: {e}")
+            self.notifier.error_alert(f"Error obteniendo balances")
             return 0.0, 0.0
 
     # FUNCTION - Ejecuta la orden
@@ -275,9 +280,8 @@ class CryptoOrchestrator:
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
             return True, required_margin
         except Exception as e:
-            error_msg = f"❌  Error ejecutando orden para {symbol}: {e}"
-            print(error_msg)
-            self.notifier.error_alert(error_msg)
+            print(f"❌  Error ejecutando orden para {symbol}: {e}")
+            self.notifier.error_alert(f"Error ejecutando orden para {symbol}")
             return False, 0.0
 
     # FUNCTION - Verifica que la orden se haya ejecutado correctamente del lado del exchange
@@ -299,6 +303,7 @@ class CryptoOrchestrator:
             return fill_price, 0.0
         except Exception as e:
             print(f"❌  {symbol}: No se pudo verificar el fill: {e}")
+            self.notifier.error_alert(f"No se pudo verificar el fill de la orden {symbol}")
             return None, None
 
     # FUNCTION - Gestiona las posiciones abiertas
@@ -365,6 +370,7 @@ class CryptoOrchestrator:
                         self.circuit_breaker.record_trade_result(current_pnl_usd)
             except Exception as e:
                 print(f"❌  Error gestionando posición de {position.get('symbol', '?')}: {e}")
+                self.notifier.error_alert(f"Error gestionando posición {symbol}")
         # Retorna el número de posiciones abiertas         
         return len(open_positions)
 
@@ -391,9 +397,8 @@ class CryptoOrchestrator:
             # Limpieza del estado local (sin cooldown automático — el orquestador decide)
             self.state.close_position(symbol, trigger_cooldown=False)
         except Exception as e:
-            error_msg = f"❌  Error cerrando posición de {symbol}: {e}"
-            print(error_msg)
-            self.notifier.error_alert(error_msg)
+            print(f"❌  Error cerrando posición de {symbol}: {e}")
+            self.notifier.error_alert("Error cerrando posición de {symbol}")
 
     # FUNCTION - Analiza la moneda y direcciona según corresponde
     async def analyze_single_crypto(self, symbol, open_symbols, debug=False):
@@ -553,6 +558,43 @@ class CryptoOrchestrator:
                     symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
                 )
 
+    # FUNCTION - Lógica de liquidación de posiciones el viernes por la tarde
+    async def friday_liquidation(self, positions):
+        open_positions = [p for p in positions if float(p['contracts']) > 0]
+        now = datetime.now(timezone.utc)
+        # Si es viernes y pasaron las 20:50 UTC
+        if now.weekday() == 4 and now.hour == 20 and now.minute >= 50:
+            if len(open_positions) > 0:
+                print(f"🪓  LIQUIDACIÓN DE VIERNES: Cerrando {len(open_positions)} posiciones al mercado.")
+                for position in open_positions:
+                    # Obtiene los datos de la posición
+                    symbol = position['symbol']
+                    current_pnl_usd = float(position.get('unrealizedPnl') or 0.0)
+                    pos_side = position['side']
+                    qty = position['contracts']
+                    # Calcula el PnL en base al precio de entrada y el precio actual
+                    entry_price = float(position.get('entryPrice') or 0.0)
+                    mark_price = float(position.get('markPrice') or 0.0)
+                    raw_pct = position.get('percentage')
+                    if raw_pct is not None:
+                        current_pnl_pct = float(raw_pct) / 100
+                    elif entry_price > 0 and mark_price > 0:
+                        direction = 1 if pos_side.lower() in ['buy', 'long'] else -1
+                        current_pnl_pct = direction * (mark_price - entry_price) / entry_price
+                    else:
+                        current_pnl_pct = 0.0
+                    current_pnl_str = f"{current_pnl_pct*100:.2f}%"
+                    current_pnl_usd_str = f"${current_pnl_usd:.2f}"
+                    # Llama la función de cierre de la posición
+                    await self.close_position(symbol, pos_side, qty,
+                                            pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str,
+                                            notes="FRIDAY_LIQUIDATION")
+                return True
+            else:
+                print(f"🪓  LIQUIDACIÓN DE VIERNES: No hay posiciones abiertas.")
+                return False
+        return False
+
     # FUNCTION - Ciclo Principal
     async def run_cycle(self, debug=False):
         print("\n" + "="*50)
@@ -565,6 +607,7 @@ class CryptoOrchestrator:
                 available_capital, total_equity = await self._fetch_account_balances()
                 self.current_available_capital = available_capital
                 self.circuit_breaker.update_equity(total_equity)
+                self.circuit_breaker.is_friday_afternoon()
                 if not self.circuit_breaker.can_trade():
                     msg = f"🔐  CIRCUIT BREAKER ACTIVADO. Bot en modo solo-cierre."
                     print(msg)
@@ -574,6 +617,7 @@ class CryptoOrchestrator:
                     # Sincroniza los estados
                     await self.fetch_open_positions(bybit_symbols)
                     await self.manage_open_positions(positions, debug)
+                    await self.friday_liquidation(positions)
                     self.state.flush()
                     break
                 # Fetch de posiciones
@@ -601,6 +645,7 @@ class CryptoOrchestrator:
                 for sym, res in zip(self.symbols, results):
                     if isinstance(res, Exception):
                         print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
+                        self.notifier.error_alert(f"Error analizando {sym}")
                 # Flush de estado para escribir en disco
                 self.state.flush()
                 break
@@ -637,7 +682,8 @@ async def main():
         if current_day != last_reset_day:
             bot.circuit_breaker.reset_daily()
             last_reset_day = current_day
-            print("🛡️  Circuit Breaker reseteado (nuevo día UTC).")    
+            print("🛡️  Circuit Breaker reseteado (nuevo día UTC).")
+            bot.notifier.send(message="Circuit Breaker desactivado", level="INFO")
         await bot.run_cycle(debug=args.debug)
         await asyncio.sleep(bot.sleep_interval)
 

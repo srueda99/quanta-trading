@@ -26,6 +26,7 @@ class Notifier:
                 "INFO": "ℹ️",
                 "WARNING": "⚠️",
                 "ERROR": "🚨",
+                "CIRCUIT_BREAKER": "⚔️",
                 "TRADE": "📊",
                 "SL": "⭕",
                 "TS": "✅"
@@ -65,10 +66,10 @@ class Notifier:
             f"*USD:* {pnl_usd}\n"
             f"*Porcentaje:* {pnl_pct}"
         )
-        if result == "TS":
-            self.send(msg, level="TS")
-        else:
+        if result == "SL" or pnl_pct.startswith("-"):
             self.send(msg, level="SL")
+        else:
+            self.send(msg, level="TS")
     
     # FUNCTION - Notificación de errores
     def error_alert(self, error_msg):
@@ -76,4 +77,4 @@ class Notifier:
     
     # FUNCTION - Notificación de circuit breaker
     def circuit_breaker_alert(self, reason):
-        self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="ERROR")
+        self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="CIRCUIT_BREAKER")

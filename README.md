@@ -80,9 +80,16 @@ src/
 - Cambio más estricto en SHORT para Bollinger.
 - Verifica la Macrotendencia Económica en SHORT.
 
+#### v1.3
+
+- El bot ahora no opera los fines de semana.
+- El Circuit Breaker se active los viernes a las 7PM UTC.
+- Se agregó un función Lambda que apaga la instancia de Viernes a Domingo.
+- Notificación de Telegram a errores y a cambios del Circuit Breaker.
+
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.
 - Integración con CloudWatch para un monitoreo completo del bot.
-- Aviso de errores críticos a Telegram.
 - Cooldown por símbolo, estrategia y dirección.
+- Sistema de puntos para Bollinger Reversion.

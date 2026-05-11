@@ -3,6 +3,7 @@
 .env
 .MACOSX
 .vscode
+*.log
 
 # Python
 __pycache__

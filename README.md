@@ -86,6 +86,7 @@ src/
 - El Circuit Breaker se active los viernes a las 7PM UTC.
 - Se agregó un función Lambda que apaga la instancia de Viernes a Domingo.
 - Notificación de Telegram a errores y a cambios del Circuit Breaker.
+- Momentum verifica si la vela actual rompió nivel.
 
 ### Versión 2.X (En Progreso)
 

@@ -62,6 +62,7 @@ resource "aws_lambda_function" "ec2_scheduler" {
   handler          = "scheduler.lambda_handler"
   runtime          = "python3.10"
   source_code_hash = data.archive_file.lambda_zip.output_base64sha256
+  timeout          = 15
   environment {
     variables = {
       INSTANCE_ID = aws_instance.quanta_server.id

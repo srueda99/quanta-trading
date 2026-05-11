@@ -65,9 +65,7 @@ class MomentumBreakout(BaseStrategy):
             return {"signal": 0, "conviction": 0, "rsi": "N/A", "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
-            # recent_highs       = df['high'].iloc[-8:-1]
-            # breakout_confirmed = (recent_highs > current_resistance).any()
-            breakout_confirmed = (current_close > current_resistance) or (df['high'].iloc[-2] > current_resistance)
+            breakout_confirmed = current_close > current_resistance
             if breakout_confirmed:
                 # Asignación de convicción según Pullback
                 baseline = current_resistance
@@ -124,9 +122,7 @@ class MomentumBreakout(BaseStrategy):
             return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": f"{pullback_note} & {rsi_note}"}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
-            # recent_lows        = df['low'].iloc[-8:-1]
-            # breakout_confirmed = (recent_lows < current_support).any()
-            breakout_confirmed = (current_close < current_support) or (df['low'].iloc[-2] < current_support)
+            breakout_confirmed = current_close < current_support
             if breakout_confirmed:
                 # Asignación de convicción según Pullback
                 baseline = current_support

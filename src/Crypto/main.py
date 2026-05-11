@@ -674,6 +674,7 @@ async def main():
         print("⚙️  Modo Debug activado")
     bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
     bot.account.account_details()
+    bot.notifier.send(message="Bot Iniciado", level="INFO")
     # Reseteo diario del circuit breaker a medianoche UTC
     last_reset_day = datetime.now(timezone.utc).day
     while True:

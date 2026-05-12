@@ -87,6 +87,7 @@ src/
 - Se agregó un función Lambda que apaga la instancia de Viernes a Domingo.
 - Notificación de Telegram a errores y a cambios del Circuit Breaker.
 - Momentum verifica si la vela actual rompió nivel.
+- Bonificación por Hammer y Shooting Star en Bollinger.
 
 ### Versión 2.X (En Progreso)
 
@@ -94,3 +95,4 @@ src/
 - Integración con CloudWatch para un monitoreo completo del bot.
 - Cooldown por símbolo, estrategia y dirección.
 - Sistema de puntos para Bollinger Reversion.
+- Estrategia de Exhausting Reversion.

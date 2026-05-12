@@ -98,7 +98,7 @@ class MomentumBreakout(BaseStrategy):
                     rsi_score = 7
                     rsi_note = "RSI Neutro"
                 elif current_rsi <= (self.rsi_max + 5):
-                    rsi_score = 4
+                    rsi_score = 3
                     rsi_note = "RSI Alto"
                 elif current_rsi <= (self.rsi_max + 10):
                     rsi_score = 2
@@ -155,7 +155,7 @@ class MomentumBreakout(BaseStrategy):
                     rsi_score = 7
                     rsi_note = "RSI Neutro"
                 elif current_rsi >= (self.rsi_min - 5):
-                    rsi_score = 4
+                    rsi_score = 3
                     rsi_note = "RSI Bajo"
                 elif current_rsi >= (self.rsi_min - 10):
                     rsi_score = 2

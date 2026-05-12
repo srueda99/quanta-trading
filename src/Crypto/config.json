@@ -44,7 +44,7 @@
         "momentum_pullback": {
             "lookback": 20,
             "rsi_window": 14,
-            "rsi_max": 75,
+            "rsi_max": 70,
             "rsi_min": 35,
             "market_weight": 0.60,
             "pullback_weight": 0.15,

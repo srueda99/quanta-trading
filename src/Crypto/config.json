@@ -80,6 +80,8 @@
             "vol_window": 20,
             "rvol_expansion": 1.25,
             "rvol_compression": 1.1,
+            "rvol_max": 5.0,
+            "rvol_min": 0.2,
             "index": -2
         },
         "thresholds": {

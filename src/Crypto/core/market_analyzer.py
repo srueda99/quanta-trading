@@ -30,6 +30,8 @@ class MarketAnalyzer:
         self.vol_window = config['strategy_parameters']['regime']['vol_window']
         self.rvol_expansion = config['strategy_parameters']['regime']['rvol_expansion']
         self.rvol_compression = config['strategy_parameters']['regime']['rvol_compression']
+        self.rvol_max = config['strategy_parameters']['regime']['rvol_max']
+        self.rvol_min = config['strategy_parameters']['regime']['rvol_min']
         # Umbrales de aceptación
         self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
         self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
@@ -117,7 +119,7 @@ class MarketAnalyzer:
         elif current_adx >= self.min_adx_momentum:
             momentum_score += 1  # Tendencia establecida
         elif current_adx <= self.min_adx_bollinger:
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= 10 # Inoperable en Momentum
         # BOLLINGER
         if current_adx <= self.min_adx_bollinger / 1.6:
             bollinger_score += 3 # Mercado plano
@@ -139,7 +141,9 @@ class MarketAnalyzer:
         elif current_rvol >= self.rvol_expansion:
             momentum_score += 1 # Volumen alto
         elif current_rvol < self.rvol_compression:
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= 10 # Inoperable en Momentum
+        elif current_rvol > self.rvol_max:
+            momentum_score -= 10 # Tendencia agotada
         # BOLLINGER
         if current_rvol <= self.rvol_compression / 1.6:
             bollinger_score += 5 # Volumen muy bajo
@@ -149,6 +153,8 @@ class MarketAnalyzer:
             bollinger_score += 1 # Volumen normal
         elif current_rvol > self.rvol_expansion:
             bollinger_score -= 8 # Inoperable en Bollinger
+        elif current_rvol < self.rvol_min:
+            bollinger_score -= 8 # Mercado muerto
 
         # -----------------
         # Criterio de ATR
@@ -161,7 +167,7 @@ class MarketAnalyzer:
         elif current_atr > current_atr_avg * self.atr_factor_momentum:
             momentum_score += 1 # Volatilidad normal
         elif current_atr < current_atr_avg / (self.atr_factor_momentum + 0.1):
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= 10 # Inoperable en Momentum
         # BOLLINGER
         if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
             bollinger_score += 5 # Volatilidad muy baja

@@ -44,7 +44,7 @@
         "momentum_pullback": {
             "lookback": 20,
             "rsi_window": 14,
-            "rsi_max": 75,
+            "rsi_max": 70,
             "rsi_min": 35,
             "market_weight": 0.60,
             "pullback_weight": 0.15,
@@ -80,6 +80,8 @@
             "vol_window": 20,
             "rvol_expansion": 1.25,
             "rvol_compression": 1.1,
+            "rvol_max": 5.1,
+            "rvol_min": 0.2,
             "index": -2
         },
         "thresholds": {

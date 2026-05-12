@@ -86,6 +86,13 @@ class BollingerReversion(BaseStrategy):
                     conviction = 5
                 else:
                     return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto ({current_rsi:.1f})"}
+                # Bonificación por rechazo de banda (Hammer)
+                body_size = abs(current_close - df['open'].iloc[-2])
+                lower_wick = min(current_close, df['open'].iloc[-2]) - df['low'].iloc[-2]
+                # Si la mecha es más grande que el cuerpo, es un fuerte rechazo
+                if lower_wick > body_size * 1.5:
+                    conviction = min(9, conviction + 1)
+                    rsi_note += " + Fuerte Rechazo"
                 return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
@@ -113,6 +120,13 @@ class BollingerReversion(BaseStrategy):
                     conviction = 5
                 else:
                     return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo ({current_rsi:.1f})"}
+                # Bonificación por rechazo de banda (Shooting Star)
+                body_size = abs(current_close - df['open'].iloc[-2])
+                upper_wick = df['high'].iloc[-2] - max(current_close, df['open'].iloc[-2])
+                # Si la mecha es más grande que el cuerpo, es un fuerte rechazo
+                if upper_wick > body_size * 1.5:
+                    conviction = min(9, conviction + 1)
+                    rsi_note += " + Fuerte Rechazo"
                 return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
         # Ninguna condición se cumplió
         return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "El precio no se encuentra en una zona de reversión"}

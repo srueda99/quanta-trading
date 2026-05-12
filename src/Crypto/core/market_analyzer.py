@@ -30,9 +30,13 @@ class MarketAnalyzer:
         self.vol_window = config['strategy_parameters']['regime']['vol_window']
         self.rvol_expansion = config['strategy_parameters']['regime']['rvol_expansion']
         self.rvol_compression = config['strategy_parameters']['regime']['rvol_compression']
+        self.rvol_max = config['strategy_parameters']['regime']['rvol_max']
+        self.rvol_min = config['strategy_parameters']['regime']['rvol_min']
         # Umbrales de aceptación
         self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
         self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
+        self.penalty_momentum = 16 - self.threshold_momentum + 1
+        self.penalty_bollinger = 16 - self.threshold_bollinger + 1
         # Índice actual
         self.current_index = config['strategy_parameters']['regime']['index']
 
@@ -44,7 +48,7 @@ class MarketAnalyzer:
         tr1 = df['high'] - df['low']
         tr2 = (df['high'] - prev_close).abs()
         tr3 = (df['low'] - prev_close).abs()
-        tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+        tr = pd.DataFrame({'tr1': tr1, 'tr2': tr2, 'tr3': tr3}).max(axis=1)
         atr = tr.rolling(window=self.atr_window).mean()
         # Cálculo de EMA
         ema_macro = df['close'].ewm(span=self.ema_window, adjust=False).mean()
@@ -117,7 +121,7 @@ class MarketAnalyzer:
         elif current_adx >= self.min_adx_momentum:
             momentum_score += 1  # Tendencia establecida
         elif current_adx <= self.min_adx_bollinger:
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= self.penalty_momentum # Inoperable en Momentum
         # BOLLINGER
         if current_adx <= self.min_adx_bollinger / 1.6:
             bollinger_score += 3 # Mercado plano
@@ -126,7 +130,7 @@ class MarketAnalyzer:
         elif current_adx <= self.min_adx_bollinger:
             bollinger_score += 1 # Rango ancho
         elif current_adx >= self.max_adx_bollinger:
-            bollinger_score -= 8 # Inoperable en Bollinger
+            bollinger_score -= self.penalty_bollinger # Inoperable en Bollinger
 
         # -----------------
         # Criterio de volumen
@@ -139,7 +143,9 @@ class MarketAnalyzer:
         elif current_rvol >= self.rvol_expansion:
             momentum_score += 1 # Volumen alto
         elif current_rvol < self.rvol_compression:
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= self.penalty_momentum # Inoperable en Momentum
+        elif current_rvol > self.rvol_max:
+            momentum_score -= self.penalty_momentum # Tendencia agotada
         # BOLLINGER
         if current_rvol <= self.rvol_compression / 1.6:
             bollinger_score += 5 # Volumen muy bajo
@@ -148,7 +154,9 @@ class MarketAnalyzer:
         elif current_rvol <= self.rvol_compression:
             bollinger_score += 1 # Volumen normal
         elif current_rvol > self.rvol_expansion:
-            bollinger_score -= 8 # Inoperable en Bollinger
+            bollinger_score -= self.penalty_bollinger # Inoperable en Bollinger
+        elif current_rvol < self.rvol_min:
+            bollinger_score -= self.penalty_bollinger # Mercado muerto
 
         # -----------------
         # Criterio de ATR
@@ -161,7 +169,7 @@ class MarketAnalyzer:
         elif current_atr > current_atr_avg * self.atr_factor_momentum:
             momentum_score += 1 # Volatilidad normal
         elif current_atr < current_atr_avg / (self.atr_factor_momentum + 0.1):
-            momentum_score -= 8 # Inoperable en Momentum
+            momentum_score -= self.penalty_momentum # Inoperable en Momentum
         # BOLLINGER
         if current_atr <= current_atr_avg * (self.atr_factor_bollinger / 1.6):
             bollinger_score += 5 # Volatilidad muy baja
@@ -170,7 +178,7 @@ class MarketAnalyzer:
         elif current_atr <= current_atr_avg * self.atr_factor_bollinger:
             bollinger_score += 1 # Volatilidad leve
         elif current_atr > current_atr_avg * (self.atr_factor_bollinger + 0.05):
-            bollinger_score -= 8 # Inoperable en Bollinger
+            bollinger_score -= self.penalty_bollinger # Inoperable en Bollinger
 
         # -----------------
         # Criterio de EMA

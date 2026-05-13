@@ -562,6 +562,7 @@ class CryptoOrchestrator:
     async def friday_liquidation(self, positions):
         open_positions = [p for p in positions if float(p['contracts']) > 0]
         now = datetime.now(timezone.utc)
+        liq = False
         # Si es viernes y pasaron las 20:50 UTC
         if now.weekday() == 4 and now.hour == 20 and now.minute >= 50:
             if len(open_positions) > 0:
@@ -589,11 +590,11 @@ class CryptoOrchestrator:
                     await self.close_position(symbol, pos_side, qty,
                                             pnl_str=current_pnl_str, pnl_usd_str=current_pnl_usd_str,
                                             notes="FRIDAY_LIQUIDATION")
-                return True
+                liq = True
             else:
                 print(f"🪓  LIQUIDACIÓN DE VIERNES: No hay posiciones abiertas.")
-                return False
-        return False
+                liq = False
+        return liq
 
     # FUNCTION - Ciclo Principal
     async def run_cycle(self, debug=False):
@@ -617,8 +618,11 @@ class CryptoOrchestrator:
                     # Sincroniza los estados
                     await self.fetch_open_positions(bybit_symbols)
                     await self.manage_open_positions(positions, debug)
-                    await self.friday_liquidation(positions)
+                    liq = await self.friday_liquidation(positions)
                     self.state.flush()
+                    if liq:
+                        await asyncio.sleep(10)
+                        self.notifier.send(message="*BOT EN REPOSO DE FIN DE SEMANA*\n🥱😪😴💤", level="INFO")
                     break
                 # Fetch de posiciones
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
@@ -674,7 +678,7 @@ async def main():
         print("⚙️  Modo Debug activado")
     bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
     bot.account.account_details()
-    bot.notifier.send(message="Bot Iniciado", level="INFO")
+    bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
     # Reseteo diario del circuit breaker a medianoche UTC
     last_reset_day = datetime.now(timezone.utc).day
     while True:
@@ -683,8 +687,6 @@ async def main():
         if current_day != last_reset_day:
             bot.circuit_breaker.reset_daily()
             last_reset_day = current_day
-            print("🛡️  Circuit Breaker reseteado (nuevo día UTC).")
-            bot.notifier.send(message="Circuit Breaker desactivado", level="INFO")
         await bot.run_cycle(debug=args.debug)
         await asyncio.sleep(bot.sleep_interval)
 

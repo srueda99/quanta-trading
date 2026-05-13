@@ -26,7 +26,8 @@ class Notifier:
                 "INFO": "ℹ️",
                 "WARNING": "⚠️",
                 "ERROR": "🚨",
-                "CIRCUIT_BREAKER": "⚔️",
+                "CIRCUIT_BREAKER_ACTIVE": "🛡️",
+                "CIRCUIT_BREAKER_DEACTIVATED": "⚔️",
                 "TRADE": "📊",
                 "SL": "⭕",
                 "TS": "✅"
@@ -76,5 +77,8 @@ class Notifier:
         self.send(f"```\n{error_msg}\n```", level="ERROR")
     
     # FUNCTION - Notificación de circuit breaker
-    def circuit_breaker_alert(self, reason):
-        self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="CIRCUIT_BREAKER")
+    def circuit_breaker_alert(self, status, reason):
+        if status == "ENABLED":
+            self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="CIRCUIT_BREAKER_ACTIVE")
+        else:
+            self.send(f"*CIRCUIT BREAKER DESACTIVADO*\n{reason}", level="CIRCUIT_BREAKER_DEACTIVATED")

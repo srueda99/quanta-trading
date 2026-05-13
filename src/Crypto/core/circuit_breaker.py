@@ -39,7 +39,7 @@ class CircuitBreaker:
         # Si el drawdown diario es mayor al límite, activa el circuit breaker
         if daily_drawdown <= -self.daily_loss_limit:
             if self.is_tripped == False:
-                self.notifier.circuit_breaker_alert(f"Pérdida diaria alcanzada ({daily_drawdown*100:.2f}%)")
+                self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Pérdida diaria alcanzada ({daily_drawdown*100:.2f}%)")
             self.is_tripped = True
             self.trip_reason = f"Pérdida diaria: {daily_drawdown*100:.2f}% (límite: {self.daily_loss_limit*100:.1f}%)"
             self.trip_time = datetime.now(timezone.utc)
@@ -52,7 +52,7 @@ class CircuitBreaker:
             self.consecutive_losses += 1
             if self.consecutive_losses >= self.max_consecutive_losses:
                 if self.is_tripped == False:
-                    self.notifier.circuit_breaker_alert(f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas")
+                    self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas")
                 self.is_tripped = True
                 self.trip_reason = f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas (límite: {self.max_consecutive_losses})"
                 self.trip_time = datetime.now(timezone.utc)
@@ -66,7 +66,7 @@ class CircuitBreaker:
         now = datetime.now(timezone.utc)
         if now.weekday() == 4 and now.hour >= 19:
             if self.is_tripped == False:
-                self.notifier.circuit_breaker_alert(f"Viernes por la tarde")
+                self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Viernes por la tarde")
             self.is_tripped = True
             self.trip_reason = "Viernes por la tarde"
             self.trip_time = now
@@ -84,6 +84,7 @@ class CircuitBreaker:
         self.is_tripped = False
         self.trip_reason = None
         self.trip_time = None
+        self.notifier.circuit_breaker_alert(status="DISABLED", reason=f"Nuevo día (UTC)")
         print("♻️  CIRCUIT BREAKER DESACTIVADO")
     
     # FUNCTION - Obtiene el estado actual del circuit breaker

@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from .notifier import Notifier
+from .state_manager import StateManager
 
 class CircuitBreaker:
     """
@@ -9,19 +10,19 @@ class CircuitBreaker:
     Si se activa, el bot no abrirá nuevas posiciones hasta medianoche (UTC).
     """
     # FUNCTION - De inicio para inicializar el estado de riesgo
-    def __init__(self, config):
+    def __init__(self, config, state_manager):
         # Obtiene los parámetros % y de N del JSON
         self.daily_loss_limit = config['risk_management']['daily_loss_limit_pct']
         self.max_consecutive_losses = config['risk_management']['max_consecutive_losses']
+        # Inicializa el notifier
+        self.notifier = Notifier()
         # Inicializa el estado interno
         self.starting_equity = None
         self.current_equity = None
         self.consecutive_losses = 0
-        self.is_tripped = False
+        self.is_tripped = state_manager.circuit_breaker_active
         self.trip_reason = None
         self.trip_time = None
-        # Inicializa el notifier
-        self.notifier = Notifier()
     
     # FUNCTION - Identifica si se alcanzó el límite de pérdida en capital
     def update_equity(self, current_equity):
@@ -41,6 +42,7 @@ class CircuitBreaker:
             if self.is_tripped == False:
                 self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Pérdida diaria alcanzada ({daily_drawdown*100:.2f}%)")
             self.is_tripped = True
+            self.state_manager.activate_circuit_breaker(True)
             self.trip_reason = f"Pérdida diaria: {daily_drawdown*100:.2f}% (límite: {self.daily_loss_limit*100:.1f}%)"
             self.trip_time = datetime.now(timezone.utc)
             print(f"🛟  CIRCUIT BREAKER ACTIVADO")
@@ -54,6 +56,7 @@ class CircuitBreaker:
                 if self.is_tripped == False:
                     self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas")
                 self.is_tripped = True
+                self.state_manager.activate_circuit_breaker(True)
                 self.trip_reason = f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas (límite: {self.max_consecutive_losses})"
                 self.trip_time = datetime.now(timezone.utc)
                 print(f"🛟  CIRCUIT BREAKER ACTIVADO")
@@ -68,6 +71,7 @@ class CircuitBreaker:
             if self.is_tripped == False:
                 self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Viernes por la tarde")
             self.is_tripped = True
+            self.state_manager.activate_circuit_breaker(True)
             self.trip_reason = "Viernes por la tarde"
             self.trip_time = now
             print(f"🛟  CIRCUIT BREAKER ACTIVADO")
@@ -84,6 +88,7 @@ class CircuitBreaker:
         self.is_tripped = False
         self.trip_reason = None
         self.trip_time = None
+        self.state_manager.activate_circuit_breaker(False)
         self.notifier.circuit_breaker_alert(status="DISABLED", reason=f"Nuevo día (UTC)")
         print("♻️  CIRCUIT BREAKER DESACTIVADO")
     

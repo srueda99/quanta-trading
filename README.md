@@ -89,6 +89,11 @@ src/
 - Momentum verifica si la vela actual rompió nivel.
 - Bonificación por Hammer y Shooting Star en Bollinger.
 
+#### v1.4
+
+- Circuit Breaker se añade al StateManager.
+- Sistema de puntos para determinar dirección en Market Analyzer.
+
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.

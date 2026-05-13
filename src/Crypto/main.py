@@ -40,7 +40,7 @@ class CryptoOrchestrator:
         self.analyzer = MarketAnalyzer(self.config)
         self.state = StateManager(self.config)
         self.risk = RiskManager(self.config)
-        self.circuit_breaker = CircuitBreaker(self.config)
+        self.circuit_breaker = CircuitBreaker(self.config, self.state)
         self.notifier = Notifier()
         # Instancia las Estrategias
         p_mom = self.config['strategy_parameters']['momentum_pullback']

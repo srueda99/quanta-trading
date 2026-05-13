@@ -16,6 +16,7 @@ class StateManager:
         self.open_positions = {}
         self.highest_pnl = {}
         self.active_cooldowns = {}
+        self.circuit_breaker_active = False
         # Flag para saber si hay cambios pendientes de flush
         self._dirty = False
         # Carga el estado persistido si existe
@@ -36,12 +37,14 @@ class StateManager:
                 sym: datetime.fromisoformat(ts)
                 for sym, ts in raw_cooldowns.items()
             }
+            self.circuit_breaker_active = data.get('circuit_breaker_active', False)
             print(f"♻️   Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns.")
         except json.JSONDecodeError as e:
             print(f"❌  state.json corrupto. Reiniciando estado limpio. Error: {e}")
             self.open_positions = {}
             self.highest_pnl = {}
             self.active_cooldowns = {}
+            self.circuit_breaker_active = False
         except Exception as e:
             print(f"❌  No se pudo cargar el estado anterior: {e}")
 
@@ -54,7 +57,8 @@ class StateManager:
                 'active_cooldowns': {
                     sym: ts.isoformat()
                     for sym, ts in self.active_cooldowns.items()
-                }
+                },
+                'circuit_breaker_active': self.circuit_breaker_active
             }
             # Escritura del archivo
             try:
@@ -130,3 +134,14 @@ class StateManager:
                 self._dirty = True
                 print(f"🔓  {symbol} liberado del Cooldown.")
         return False
+
+    # FUNCTION - Activa y desactive el Circuit Breaker
+    def activate_circuit_breaker(self, value):
+        if value == True and self.circuit_breaker_active == False:
+            self.circuit_breaker_active = True
+            self._dirty = True
+            self.flush()
+        elif value == False and self.circuit_breaker_active == True:
+            self.circuit_breaker_active = False
+            self._dirty = True
+            self.flush()

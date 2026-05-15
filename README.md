@@ -101,3 +101,4 @@ src/
 - Cooldown por símbolo, estrategia y dirección.
 - Sistema de puntos para Bollinger Reversion.
 - Estrategia de Exhausting Reversion.
+- MLOps (Limpieza de datos y entrenamiento de un modelo de ML).

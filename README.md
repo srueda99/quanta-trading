@@ -91,8 +91,8 @@ src/
 
 #### v1.4
 
-- Circuit Breaker se añade al StateManager.
-- Sistema de puntos para determinar dirección en Market Analyzer.
+- Circuit Breaker se añade al StateManager (Estado persistente).
+- Se parametriza la cantidad de horas que el Circuit Breaker bloquea los trades.
 
 ### Versión 2.X (En Progreso)
 

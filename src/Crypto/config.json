@@ -36,6 +36,7 @@
         "max_open_positions": 7,
         "max_open_positions_strategy": 3,
         "cooldown_minutes": 120,
+        "circuit_breaker_reset_hours": 6,
         "position_sizing": {
             "risk_pct_per_trade": 0.01
         }

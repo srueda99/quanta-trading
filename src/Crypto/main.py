@@ -40,7 +40,7 @@ class CryptoOrchestrator:
         self.analyzer = MarketAnalyzer(self.config)
         self.state = StateManager(self.config)
         self.risk = RiskManager(self.config)
-        self.circuit_breaker = CircuitBreaker(self.config, self.state)
+        self.circuit_breaker = CircuitBreaker(config=self.config, state_manager=self.state)
         self.notifier = Notifier()
         # Instancia las Estrategias
         p_mom = self.config['strategy_parameters']['momentum_pullback']
@@ -106,7 +106,7 @@ class CryptoOrchestrator:
 
     # FUNCTION - Registra una operación en el CSV
     def log_trade(self, trade_id, symbol, side, entry_price, entry_amount, strategy, score, sl=0, ts_activation=0, tp=0, stats=None):
-        timestamp = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
+        timestamp = datetime.now(timezone.utc).strftime('%Y/%m/%d-%H:%M:%S')
         try:
             if stats is None:
                 raise ValueError("No hay estadísticas disponibles")
@@ -146,7 +146,7 @@ class CryptoOrchestrator:
 
     # FUNCTION - Registra un resultado en el CSV
     def log_result(self, trade_id, symbol, side, strategy, result, pnl, pnl_usd):
-        timestamp = datetime.now().strftime('%Y/%m/%d-%H:%M:%S')
+        timestamp = datetime.now(timezone.utc).strftime('%Y/%m/%d-%H:%M:%S')
         try:
             with open(self.csv_results, mode='a', newline='') as file:
                 writer = csv.writer(file)
@@ -679,14 +679,9 @@ async def main():
     bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
     bot.account.account_details()
     bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
-    # Reseteo diario del circuit breaker a medianoche UTC
-    last_reset_day = datetime.now(timezone.utc).day
     while True:
-        # Check de reseteo diario
-        current_day = datetime.now(timezone.utc).day
-        if current_day != last_reset_day:
-            bot.circuit_breaker.reset_daily()
-            last_reset_day = current_day
+        # Check del timer del Circuit Breaker
+        bot.circuit_breaker.check_reset_timer()
         await bot.run_cycle(debug=args.debug)
         await asyncio.sleep(bot.sleep_interval)
 

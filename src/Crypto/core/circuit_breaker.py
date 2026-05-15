@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 from .notifier import Notifier
-from .state_manager import StateManager
 
 class CircuitBreaker:
     """
@@ -14,13 +13,15 @@ class CircuitBreaker:
         # Obtiene los parámetros % y de N del JSON
         self.daily_loss_limit = config['risk_management']['daily_loss_limit_pct']
         self.max_consecutive_losses = config['risk_management']['max_consecutive_losses']
-        # Inicializa el notifier
+        # Inicializa el Notifier
         self.notifier = Notifier()
+        # Inicializa el State Manager
+        self.state_manager = state_manager
         # Inicializa el estado interno
         self.starting_equity = None
         self.current_equity = None
         self.consecutive_losses = 0
-        self.is_tripped = state_manager.circuit_breaker_active
+        self.is_tripped = self.state_manager.circuit_breaker_active
         self.trip_reason = None
         self.trip_time = None
     
@@ -79,18 +80,28 @@ class CircuitBreaker:
     # FUNCTION - Identifica si se puede operar
     def can_trade(self):
         return not self.is_tripped
-    
-    # FUNCTION - Reinicia el circuit breaker a medianoche UTC
-    def reset_daily(self):
-        self.starting_equity = None
-        self.current_equity = None
-        self.consecutive_losses = 0
-        self.is_tripped = False
-        self.trip_reason = None
-        self.trip_time = None
-        self.state_manager.activate_circuit_breaker(False)
-        self.notifier.circuit_breaker_alert(status="DISABLED", reason=f"Nuevo día (UTC)")
-        print("♻️  CIRCUIT BREAKER DESACTIVADO")
+
+    # FUNCTION - Revisa si el tiempo de castigo ya expiró para reiniciar el sistema
+    def check_reset_timer(self):
+        # Si no está activo, no hay nada que calcular
+        if not self.is_tripped:
+            return
+        # Se obtiene el tiempo de desbloqueo desde el state manager
+        disabling_time = self.state_manager.circuit_breaker_disabling_at
+        if disabling_time:
+            now = datetime.now(timezone.utc)
+            # Si ya pasó la hora de desbloqueo, se reinicia el sistema
+            if now >= disabling_time:
+                self.starting_equity = None
+                self.current_equity = None
+                self.consecutive_losses = 0
+                self.is_tripped = False
+                self.trip_reason = None
+                self.trip_time = None
+                # Se desactiva el Circuit Breaker desde el State Manager
+                self.state_manager.activate_circuit_breaker(False)
+                self.notifier.circuit_breaker_alert(status="DISABLED", reason=f"Tiempo de bloqueo completado.")
+                print("♻️  CIRCUIT BREAKER DESACTIVADO")
     
     # FUNCTION - Obtiene el estado actual del circuit breaker
     def get_status(self):

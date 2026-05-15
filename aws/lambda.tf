@@ -74,8 +74,8 @@ resource "aws_lambda_function" "ec2_scheduler" {
 
 resource "aws_cloudwatch_event_rule" "start_ec2_rule" {
   name                = "quanta_start_ec2_rule"
-  description         = "Starts the EC2 on Sunday night"
-  schedule_expression = "cron(0 23 ? * SUN *)"
+  description         = "Starts the EC2 on Monday morning"
+  schedule_expression = "cron(0 5 ? * MON *)"
 }
 
 resource "aws_cloudwatch_event_target" "start_ec2_target" {

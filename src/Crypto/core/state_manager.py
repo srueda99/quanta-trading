@@ -1,7 +1,7 @@
 import json
 import os
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 class StateManager:
     """
@@ -12,11 +12,14 @@ class StateManager:
     # FUNCTION - De inicio para obtener los parámetros del JSON e inicializar el estado
     def __init__(self, config):
         self.cooldown_minutes = config['trading']['cooldown_minutes']
+        self.circuit_breaker_reset_hours = config['trading']['circuit_breaker_reset_hours']
         # Estado en memoria
         self.open_positions = {}
         self.highest_pnl = {}
         self.active_cooldowns = {}
         self.circuit_breaker_active = False
+        self.circuit_breaker_enabled_at = None
+        self.circuit_breaker_disabling_at = None
         # Flag para saber si hay cambios pendientes de flush
         self._dirty = False
         # Carga el estado persistido si existe
@@ -37,14 +40,22 @@ class StateManager:
                 sym: datetime.fromisoformat(ts)
                 for sym, ts in raw_cooldowns.items()
             }
-            self.circuit_breaker_active = data.get('circuit_breaker_active', False)
-            print(f"♻️   Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns.")
+            # Circuit Breaker
+            circuit_breaker = data.get('circuit_breaker', {})
+            self.circuit_breaker_active = circuit_breaker.get('active', False)
+            enabled_at_str = circuit_breaker.get('enabled_at')
+            disabling_at_str = circuit_breaker.get('disabling_at')
+            self.circuit_breaker_enabled_at = datetime.fromisoformat(enabled_at_str) if enabled_at_str else None
+            self.circuit_breaker_disabling_at = datetime.fromisoformat(disabling_at_str) if disabling_at_str else None
+            print(f"♻️   Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns, Circuit Breaker: {self.circuit_breaker_active}")
         except json.JSONDecodeError as e:
             print(f"❌  state.json corrupto. Reiniciando estado limpio. Error: {e}")
             self.open_positions = {}
             self.highest_pnl = {}
             self.active_cooldowns = {}
             self.circuit_breaker_active = False
+            self.circuit_breaker_enabled_at = None
+            self.circuit_breaker_disabling_at = None
         except Exception as e:
             print(f"❌  No se pudo cargar el estado anterior: {e}")
 
@@ -58,15 +69,19 @@ class StateManager:
                     sym: ts.isoformat()
                     for sym, ts in self.active_cooldowns.items()
                 },
-                'circuit_breaker_active': self.circuit_breaker_active
+                'circuit_breaker': {
+                    'active': self.circuit_breaker_active,
+                    'enabled_at': self.circuit_breaker_enabled_at.isoformat() if self.circuit_breaker_enabled_at else None,
+                    'disabling_at': self.circuit_breaker_disabling_at.isoformat() if self.circuit_breaker_disabling_at else None
+                }
             }
             # Escritura del archivo
             try:
                 with open(self.STATE_FILE, 'w') as f:
                     json.dump(data, f, indent=2)
+                self._dirty = False
             except Exception as e:
                 print(f"❌  Error guardando estado: {e}")
-            self._dirty = False
         except Exception as e:
             print(f"❌  Error guardando estado: {e}")
 
@@ -89,7 +104,7 @@ class StateManager:
             'strategy': strategy,
             'entry_atr_distance_pct': entry_atr_distance_pct,
             'sl_price': sl_price,
-            'opened_at': datetime.now().isoformat()
+            'opened_at': datetime.now(timezone.utc).isoformat()
         }
         self._dirty = True
         print(f"📝  Posición registrada: {symbol} {side.upper()} | Entry: {entry_price} | Qty: {quantity}")
@@ -119,7 +134,7 @@ class StateManager:
 
     # FUNCTION - Activa el cooldown para un símbolo
     def trigger_cooldown(self, symbol):
-        unlock_time = datetime.now() + timedelta(minutes=self.cooldown_minutes)
+        unlock_time = datetime.now(timezone.utc) + timedelta(minutes=self.cooldown_minutes)
         self.active_cooldowns[symbol] = unlock_time
         self._dirty = True
         print(f"🥶  COOLDOWN: {symbol} bloqueado hasta {unlock_time.strftime('%H:%M:%S')}")
@@ -127,7 +142,7 @@ class StateManager:
     # FUNCTION - Verifica si el símbolo puede operar
     def is_on_cooldown(self, symbol):
         if symbol in self.active_cooldowns:
-            if datetime.now() < self.active_cooldowns[symbol]:
+            if datetime.now(timezone.utc) < self.active_cooldowns[symbol]:
                 return True
             else:
                 del self.active_cooldowns[symbol]
@@ -139,9 +154,13 @@ class StateManager:
     def activate_circuit_breaker(self, value):
         if value == True and self.circuit_breaker_active == False:
             self.circuit_breaker_active = True
+            self.circuit_breaker_enabled_at = datetime.now(timezone.utc) 
+            self.circuit_breaker_disabling_at = self.circuit_breaker_enabled_at + timedelta(hours=self.circuit_breaker_reset_hours)
             self._dirty = True
             self.flush()
         elif value == False and self.circuit_breaker_active == True:
             self.circuit_breaker_active = False
+            self.circuit_breaker_enabled_at = None
+            self.circuit_breaker_disabling_at = None
             self._dirty = True
             self.flush()

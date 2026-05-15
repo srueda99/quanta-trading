@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-from .notifier import Notifier
 
 class CircuitBreaker:
     """
@@ -9,12 +8,12 @@ class CircuitBreaker:
     Si se activa, el bot no abrirá nuevas posiciones hasta medianoche (UTC).
     """
     # FUNCTION - De inicio para inicializar el estado de riesgo
-    def __init__(self, config, state_manager):
+    def __init__(self, config, state_manager, notifier):
         # Obtiene los parámetros % y de N del JSON
         self.daily_loss_limit = config['risk_management']['daily_loss_limit_pct']
         self.max_consecutive_losses = config['risk_management']['max_consecutive_losses']
         # Inicializa el Notifier
-        self.notifier = Notifier()
+        self.notifier = notifier
         # Inicializa el State Manager
         self.state_manager = state_manager
         # Inicializa el estado interno

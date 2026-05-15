@@ -61,7 +61,7 @@ resource "aws_instance" "quanta_server" {
   iam_instance_profile        = aws_iam_instance_profile.ec2_ssm_profile.name
   subnet_id                   = aws_subnet.pub_subnet_1.id
   vpc_security_group_ids      = [aws_security_group.default_sg.id]
-  associate_public_ip_address = false
+  associate_public_ip_address = true
   user_data                   = file("${path.module}/elements/setup.sh")
   instance_market_options {
     market_type = "spot"

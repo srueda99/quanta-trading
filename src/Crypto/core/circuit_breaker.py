@@ -69,7 +69,7 @@ class CircuitBreaker:
         now = datetime.now(timezone.utc)
         if now.weekday() == 4 and now.hour >= 19:
             if self.is_tripped == False:
-                self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Viernes por la tarde")
+                self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Bot entrando en modo reposo de fin de semana")
             self.is_tripped = True
             self.state_manager.activate_circuit_breaker(True)
             self.trip_reason = "Viernes por la tarde"

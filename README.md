@@ -91,14 +91,23 @@ src/
 
 #### v1.4
 
-- Circuit Breaker se añade al StateManager.
-- Sistema de puntos para determinar dirección en Market Analyzer.
+- Circuit Breaker se añade al StateManager (Estado persistente).
+- Se parametriza la cantidad de horas que el Circuit Breaker bloquea los trades.
 
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.
 - Integración con CloudWatch para un monitoreo completo del bot.
 - Cooldown por símbolo, estrategia y dirección.
+- Estado manejado por el State Manager con Redis.
+- Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).
+
+### Version 3.X (Planificado)
+
+- MLOps (Limpieza de datos y entrenamiento de un modelo de ML).
+- OpenClaw corriendo para análisis inteligente de parámetros.
+
+### Posibles Mejoras Futuras
+
 - Sistema de puntos para Bollinger Reversion.
 - Estrategia de Exhausting Reversion.
-- MLOps (Limpieza de datos y entrenamiento de un modelo de ML).

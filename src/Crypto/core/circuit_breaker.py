@@ -86,6 +86,7 @@ class CircuitBreaker:
         if not self.is_tripped:
             return
         # Se obtiene el tiempo de desbloqueo desde el state manager
+        self.state_manager._load_state()
         disabling_time = self.state_manager.circuit_breaker_disabling_at
         if disabling_time:
             now = datetime.now(timezone.utc)

@@ -94,6 +94,10 @@ src/
 - Circuit Breaker se añade al StateManager (Estado persistente).
 - Se parametriza la cantidad de horas que el Circuit Breaker bloquea los trades.
 
+#### v1.5
+
+- Se endurece la condición de reversión para Bollinger en LONG.
+
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.

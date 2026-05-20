@@ -13,6 +13,7 @@ from core.state_manager import StateManager
 from core.risk_manager import RiskManager
 from core.circuit_breaker import CircuitBreaker
 from core.notifier import Notifier
+from core.database_manager import DatabaseManager
 # Importa las estrategias
 from strategies.momentum_breakout import MomentumBreakout
 from strategies.bollinger import BollingerReversion
@@ -22,7 +23,7 @@ class CryptoOrchestrator:
     El cerebro del bot, se encarga de orquestar todos los microservicios y estrategias.
     """
     # FUNCTION - Inicializa el orquestador
-    def __init__(self, config_path="config.json", csv_trades="crypto_trades.csv", csv_results="crypto_results.csv", debug=False):
+    def __init__(self, config_path="config.json", csv_trades="crypto_trades.csv", csv_results="crypto_results.csv", debug=False, csv_enabled=False):
         # Carga de Configuración del JSON
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
@@ -60,17 +61,20 @@ class CryptoOrchestrator:
         self.bollinger_strats = {
             sym: BollingerReversion(symbol=sym,
                                     window=p_boll['window'],
-                                    std_dev=p_boll['std_dev'], 
+                                    std_dev=p_boll['std_dev'],
                                     rsi_window=p_boll['rsi_window'],
-                                    rsi_oversold=p_boll['rsi_oversold'], 
+                                    rsi_oversold=p_boll['rsi_oversold'],
                                     rsi_overbought=p_boll['rsi_overbought'])
             for sym in self.symbols
         }
         # Crea el CSV para el análisis y monitoreo
         self.csv_trades = csv_trades
         self.csv_results = csv_results
-        self.init_csv_trades()
-        self.init_csv_results()
+        self.csv_enabled = csv_enabled
+        if csv_enabled:
+            self.init_csv_trades()
+            self.init_csv_results()
+        self.db = DatabaseManager()
         # Heartbeat para Docker healthcheck
         self.heartbeat_file = "heartbeat.txt"
         # Variables de estado dinámico
@@ -252,6 +256,7 @@ class CryptoOrchestrator:
             trade_id = f"{symbol.split('/')[0]}_{int(time.time())}"
             actual_entry = fill_price or current_price
             entry_atr_distance_pct = abs(actual_entry - sl_price) / actual_entry
+            # Registro en el State Manager
             self.state.register_trade(
                 trade_id=trade_id,
                 symbol=symbol, 
@@ -262,19 +267,42 @@ class CryptoOrchestrator:
                 entry_atr_distance_pct=entry_atr_distance_pct,
                 sl_price=float(formatted_sl)
             )
-            # Registro en el CSV
-            self.log_trade(trade_id=trade_id,
-                          symbol=symbol.replace("/USDT:USDT", ""), 
-                          side=side.upper(),
-                          entry_price=f"{current_price:.4f}",
-                          entry_amount=usdt_value,
-                          strategy=notes.replace(" ", "_"),
-                          score=score,
-                          sl=sl,
-                          ts_activation=ts_activation,
-                          tp=tp,
-                          stats=stats
+            # Registro del trade en la base de datos
+            await self.db.log_trade_entry(
+                trade_id=trade_id,
+                symbol=symbol.replace("/USDT:USDT", ""),
+                strategy=notes.replace(" ", "_"),
+                strategy_score=score,
+                side=side.upper(),
+                entry_price=actual_entry,
+                entry_usd=usdt_value,
+                quantity=float(formatted_qty),
+                stop_loss=sl,
+                trailing_stop_act=ts_activation,
+                trailing_stop_tp=tp
             )
+            # Registro de las condiciones del mercado en la base de datos
+            await self.db.log_market_metrics(
+                symbol=symbol.replace("/USDT:USDT", ""),
+                close_price=current_price,
+                stats=stats,
+                regime_detected=trade_regime,
+                market_score=score
+            )
+            # Registro en el CSV
+            if self.csv_enabled:
+                self.log_trade(trade_id=trade_id,
+                            symbol=symbol.replace("/USDT:USDT", ""),
+                            side=side.upper(),
+                            entry_price=f"{current_price:.4f}",
+                            entry_amount=usdt_value,
+                            strategy=notes.replace(" ", "_"),
+                            score=score,
+                            sl=sl,
+                            ts_activation=ts_activation,
+                            tp=tp,
+                            stats=stats
+                )
             # Notifica por Telegram
             self.notifier.trade_alert(symbol.replace("/USDT:USDT", ""), side, usdt_value, notes, score)
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
@@ -384,14 +412,23 @@ class CryptoOrchestrator:
             order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
             trade_id = self.state.open_positions.get(symbol, {}).get('trade_id', 'UNKNOWN')
             strategy = self.state.open_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
-            self.log_result(
+            # Registra el cierre en la base de datos
+            await self.db.log_trade_exit(
                 trade_id=trade_id,
-                symbol=symbol.replace("/USDT:USDT", ""),
-                side=current_side.upper(),
-                strategy=strategy.replace(" ", "_"),
-                result=notes.upper(),
-                pnl=pnl_str,
-                pnl_usd=pnl_usd_str)
+                exit_result=notes.upper(),
+                pnl_usd=pnl_usd_str.replace("$", ""),
+                pnl_pct=pnl_str.replace("%", "")
+            )
+            # Registra el cierre en el CSV
+            if self.csv_enabled:
+                self.log_result(
+                    trade_id=trade_id,
+                    symbol=symbol.replace("/USDT:USDT", ""),
+                    side=current_side.upper(),
+                    strategy=strategy.replace(" ", "_"),
+                    result=notes.upper(),
+                    pnl=pnl_str,
+                    pnl_usd=pnl_usd_str)
             self.notifier.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
             print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
             # Limpieza del estado local (sin cooldown automático — el orquestador decide)
@@ -535,17 +572,25 @@ class CryptoOrchestrator:
                 # Pasa la perdida al Circuit Breaker
                 self.circuit_breaker.record_trade_result(pnl_usd)
                 pnl_usd_str = f"${pnl_usd:.2f}"
-                # Registro en CSV con datos exactos
                 trade_id = self.state.open_positions.get(sym, {}).get('trade_id', 'UNKNOWN')
-                self.log_result(
+                # Registra el cierre en la base de datos
+                await self.db.log_trade_exit(
                     trade_id=trade_id,
-                    symbol=sym.replace("/USDT:USDT", ""),
-                    side=side_audit.upper(),
-                    strategy=strat_audit.replace(" ", "_"),
-                    result="SL",
-                    pnl=pnl_str,
-                    pnl_usd=pnl_usd_str
+                    exit_result="SL",
+                    pnl_usd=pnl_usd,
+                    pnl_pct=pnl_pct
                 )
+                # Registro del cierre en el CSV
+                if self.csv_enabled:
+                    self.log_result(
+                        trade_id=trade_id,
+                        symbol=sym.replace("/USDT:USDT", ""),
+                        side=side_audit.upper(),
+                        strategy=strat_audit.replace(" ", "_"),
+                        result="SL",
+                        pnl=pnl_str,
+                        pnl_usd=pnl_usd_str
+                    )
                 # Notificación a Telegram
                 self.notifier.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
                 # Limpia el archivo state.json local y activa Cooldown
@@ -669,6 +714,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Crypto Trading Bot")
     parser.add_argument('-f', '--config-file', type=str, default="config.json", help='Path to the configuration file')
     parser.add_argument('-d', '--debug', action='store_true', help='Enable debug mode')
+    parser.add_argument('--csv', action='store_true', help='Enable CSV writing')
     return parser.parse_args()
 
 # FUNCTION - Main
@@ -676,7 +722,8 @@ async def main():
     args = parse_args()
     if args.debug:
         print("⚙️  Modo Debug activado")
-    bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug)
+    bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug, csv_enabled=args.csv)
+    await bot.db.connect()
     bot.account.account_details()
     bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
     while True:

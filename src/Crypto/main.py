@@ -613,8 +613,9 @@ class CryptoOrchestrator:
         for sym in bybit_symbols:
             if sym not in json_symbols:
                 print(f"⚠️   Auditoría: {sym} está en Bybit pero no en JSON. Sincronizando...")
+                new_trade_id = f"{sym.split('/')[0]}_{int(time.time())}"
                 await self.state.register_trade(
-                    symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
+                    trade_id=new_trade_id, symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
                 )
 
     # FUNCTION - Lógica de liquidación de posiciones el viernes por la tarde

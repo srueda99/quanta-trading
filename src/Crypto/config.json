@@ -30,6 +30,7 @@
             "1000PEPE/USDT:USDT",
             "1000BONK/USDT:USDT"
         ],
+        "redis_url": "redis://localhost:6379/0",
         "min_conviction_to_trade": 5,
         "sleep_interval_seconds": 60,
         "timeframe": "15m",

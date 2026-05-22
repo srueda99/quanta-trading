@@ -20,12 +20,12 @@ class CircuitBreaker:
         self.starting_equity = None
         self.current_equity = None
         self.consecutive_losses = 0
-        self.is_tripped = self.state_manager.circuit_breaker_active
+        self.is_tripped = False
         self.trip_reason = None
         self.trip_time = None
     
     # FUNCTION - Identifica si se alcanzó el límite de pérdida en capital
-    def update_equity(self, current_equity):
+    async def update_equity(self, current_equity):
         # Actualiza el capital disponible
         self.current_equity = current_equity
         # Si es el primer ciclo del día, establece el capital inicial
@@ -42,13 +42,13 @@ class CircuitBreaker:
             if self.is_tripped == False:
                 self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Pérdida diaria alcanzada ({daily_drawdown*100:.2f}%)")
             self.is_tripped = True
-            self.state_manager.activate_circuit_breaker(True)
+            await self.state_manager.activate_circuit_breaker(True)
             self.trip_reason = f"Pérdida diaria: {daily_drawdown*100:.2f}% (límite: {self.daily_loss_limit*100:.1f}%)"
             self.trip_time = datetime.now(timezone.utc)
             print(f"🛟  CIRCUIT BREAKER ACTIVADO")
     
     # FUNCTION - Identifica si se alcanzó el límite de operaciones perdidas
-    def record_trade_result(self, pnl_usd):
+    async def record_trade_result(self, pnl_usd):
         # Si el trade fue perdedor
         if pnl_usd < -0.01:
             self.consecutive_losses += 1
@@ -56,7 +56,7 @@ class CircuitBreaker:
                 if self.is_tripped == False:
                     self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas")
                 self.is_tripped = True
-                self.state_manager.activate_circuit_breaker(True)
+                await self.state_manager.activate_circuit_breaker(True)
                 self.trip_reason = f"Se alcanzaron {self.consecutive_losses} pérdidas consecutivas (límite: {self.max_consecutive_losses})"
                 self.trip_time = datetime.now(timezone.utc)
                 print(f"🛟  CIRCUIT BREAKER ACTIVADO")
@@ -65,13 +65,13 @@ class CircuitBreaker:
             self.consecutive_losses = 0
 
     # FUNCTION - Identifica si es viernes por la tarde y activa el Circuit Breaker
-    def is_friday_afternoon(self):
+    async def is_friday_afternoon(self):
         now = datetime.now(timezone.utc)
         if now.weekday() == 4 and now.hour >= 19:
             if self.is_tripped == False:
                 self.notifier.circuit_breaker_alert(status="ENABLED", reason=f"Bot entrando en modo reposo de fin de semana")
             self.is_tripped = True
-            self.state_manager.activate_circuit_breaker(True)
+            await self.state_manager.activate_circuit_breaker(True)
             self.trip_reason = "Viernes por la tarde"
             self.trip_time = now
             print(f"🛟  CIRCUIT BREAKER ACTIVADO")
@@ -81,13 +81,18 @@ class CircuitBreaker:
         return not self.is_tripped
 
     # FUNCTION - Revisa si el tiempo de castigo ya expiró para reiniciar el sistema
-    def check_reset_timer(self):
+    async def check_reset_timer(self):
+        # Sincronización proactiva con Redis al arrancar o en cada ciclo
+        cb_active = await self.state_manager.circuit_breaker_active
+        if cb_active:
+            self.is_tripped = True
+            if self.trip_reason is None:
+                self.trip_reason = "Restaurado desde Redis"
         # Si no está activo, no hay nada que calcular
         if not self.is_tripped:
             return
-        # Se obtiene el tiempo de desbloqueo desde el state manager
-        self.state_manager._load_state()
-        disabling_time = self.state_manager.circuit_breaker_disabling_at
+        # Se obtiene el tiempo de desbloqueo desde el State Manager
+        disabling_time = await self.state_manager.circuit_breaker_disabling_at
         if disabling_time:
             now = datetime.now(timezone.utc)
             # Si ya pasó la hora de desbloqueo, se reinicia el sistema
@@ -99,7 +104,7 @@ class CircuitBreaker:
                 self.trip_reason = None
                 self.trip_time = None
                 # Se desactiva el Circuit Breaker desde el State Manager
-                self.state_manager.activate_circuit_breaker(False)
+                await self.state_manager.activate_circuit_breaker(False)
                 self.notifier.circuit_breaker_alert(status="DISABLED", reason=f"Tiempo de bloqueo completado.")
                 print("♻️  CIRCUIT BREAKER DESACTIVADO")
     

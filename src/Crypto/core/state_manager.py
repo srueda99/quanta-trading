@@ -1,102 +1,64 @@
 import json
-import os
-import tempfile
 from datetime import datetime, timedelta, timezone
+import redis.asyncio as aioredis
 
 class StateManager:
     """
-    Mantiene el estado del bot, incluyendo posiciones abiertas, PnL máximo y cooldowns.
+    Mantiene el estado del bot utilizando Redis de forma asíncrona.
+    Maneja las posiciones abiertas, PnL máximo, cooldowns y circuit breaker.
     """
-    # Nombre del archivo donde se guarda el estado
-    STATE_FILE = "state.json"
+    # Prefijos del Key-Space en Redis
+    PREFIX_POS = "quanta:position:"
+    PREFIX_PNL = "quanta:highest_pnl:"
+    PREFIX_COOL = "quanta:cooldown:"
+    PREFIX_EXP = "quanta:exposure:"
+    KEY_CB = "quanta:circuit_breaker"
+
     # FUNCTION - De inicio para obtener los parámetros del JSON e inicializar el estado
     def __init__(self, config):
         self.cooldown_minutes = config['trading']['cooldown_minutes']
         self.circuit_breaker_reset_hours = config['trading']['circuit_breaker_reset_hours']
-        # Estado en memoria
-        self.open_positions = {}
-        self.highest_pnl = {}
-        self.active_cooldowns = {}
-        self.circuit_breaker_active = False
-        self.circuit_breaker_enabled_at = None
-        self.circuit_breaker_disabling_at = None
-        # Flag para saber si hay cambios pendientes de flush
-        self._dirty = False
-        # Carga el estado persistido si existe
-        self._load_state()
+        # Conexión al servicio de Redis
+        redis_url = config['trading'].get('redis_url', 'redis://localhost:6379/0')
+        self.redis = aioredis.from_url(redis_url, decode_responses=True)
 
-    # FUNCTION - Carga el estado desde disco al arrancar el bot
-    def _load_state(self):
-        if not os.path.exists(self.STATE_FILE):
-            return
-        # Intenta cargar el estado desde el JSON
-        try:
-            with open(self.STATE_FILE, 'r') as f:
-                data = json.load(f)
-            self.open_positions = data.get('open_positions', {})
-            self.highest_pnl = data.get('highest_pnl', {})
-            raw_cooldowns = data.get('active_cooldowns', {})
-            self.active_cooldowns = {
-                sym: datetime.fromisoformat(ts)
-                for sym, ts in raw_cooldowns.items()
-            }
-            # Circuit Breaker
-            circuit_breaker = data.get('circuit_breaker', {})
-            self.circuit_breaker_active = circuit_breaker.get('active', False)
-            enabled_at_str = circuit_breaker.get('enabled_at')
-            disabling_at_str = circuit_breaker.get('disabling_at')
-            self.circuit_breaker_enabled_at = datetime.fromisoformat(enabled_at_str) if enabled_at_str else None
-            self.circuit_breaker_disabling_at = datetime.fromisoformat(disabling_at_str) if disabling_at_str else None
-            print(f"♻️   Estado restaurado: {len(self.open_positions)} posiciones, {len(self.active_cooldowns)} cooldowns, Circuit Breaker: {self.circuit_breaker_active}")
-        except json.JSONDecodeError as e:
-            print(f"❌  state.json corrupto. Reiniciando estado limpio. Error: {e}")
-            self.open_positions = {}
-            self.highest_pnl = {}
-            self.active_cooldowns = {}
-            self.circuit_breaker_active = False
-            self.circuit_breaker_enabled_at = None
-            self.circuit_breaker_disabling_at = None
-        except Exception as e:
-            print(f"❌  No se pudo cargar el estado anterior: {e}")
+    # PROPERTY - Devuelve el estado actual del Circuit Breaker
+    @property
+    async def circuit_breaker_active(self) -> bool:
+        val = await self.redis.hget(self.KEY_CB, "active")
+        return val == "True"
 
-    # FUNCTION - Guarda el estado en disco
-    def _save_state(self):
-        try:
-            data = {
-                'open_positions': self.open_positions,
-                'highest_pnl': self.highest_pnl,
-                'active_cooldowns': {
-                    sym: ts.isoformat()
-                    for sym, ts in self.active_cooldowns.items()
-                },
-                'circuit_breaker': {
-                    'active': self.circuit_breaker_active,
-                    'enabled_at': self.circuit_breaker_enabled_at.isoformat() if self.circuit_breaker_enabled_at else None,
-                    'disabling_at': self.circuit_breaker_disabling_at.isoformat() if self.circuit_breaker_disabling_at else None
-                }
-            }
-            # Escritura del archivo
-            try:
-                with open(self.STATE_FILE, 'w') as f:
-                    json.dump(data, f, indent=2)
-                self._dirty = False
-            except Exception as e:
-                print(f"❌  Error guardando estado: {e}")
-        except Exception as e:
-            print(f"❌  Error guardando estado: {e}")
+    # PROPERTY - Devuelve el tiempo de activación del Circuit Breaker
+    @property
+    async def circuit_breaker_enabled_at(self):
+        val = await self.redis.hget(self.KEY_CB, "enabled_at")
+        return datetime.fromisoformat(val) if val else None
 
-    # FUNCTION - Limpia la memoria y guarda en el disco
-    def flush(self):
-        if self._dirty:
-            self._save_state()
+    # PROPERTY - Devuelve el tiempo de desactivación del Circuit Breaker
+    @property
+    async def circuit_breaker_disabling_at(self):
+        val = await self.redis.hget(self.KEY_CB, "disabling_at")
+        return datetime.fromisoformat(val) if val else None
+
+    # FUNCTION - Devuelve todas las posiciones abiertas
+    async def get_all_open_positions(self):
+        keys = await self.redis.keys(f"{self.PREFIX_POS}*")
+        open_positions = {}
+        for key in keys:
+            symbol = key.replace(self.PREFIX_POS, "")
+            sym_data = await self.redis.get(key)
+            if sym_data:
+                open_positions[symbol] = json.loads(sym_data)
+        return open_positions
 
     # FUNCTION - Verifica si ya hay una posición activa para este símbolo
-    def has_open_position(self, symbol):
-        return symbol in self.open_positions
+    async def has_open_position(self, symbol):
+        return await self.redis.exists(f"{self.PREFIX_POS}{symbol}") > 0
 
     # FUNCTION - Registra una nueva posición abierta
-    def register_trade(self, trade_id, symbol, side, entry_price, quantity, strategy, entry_atr_distance_pct=0.0, sl_price=0.0):
-        self.open_positions[symbol] = {
+    async def register_trade(self, trade_id, symbol, side, entry_price, quantity, strategy, entry_atr_distance_pct=0.0, sl_price=0.0):
+        key = f"{self.PREFIX_POS}{symbol}"
+        trade_data = {
             'trade_id': trade_id,
             'side': side,
             'entry_price': entry_price,
@@ -106,61 +68,73 @@ class StateManager:
             'sl_price': sl_price,
             'opened_at': datetime.now(timezone.utc).isoformat()
         }
-        self._dirty = True
-        print(f"📝  Posición registrada: {symbol} {side.upper()} | Entry: {entry_price} | Qty: {quantity}")
+        # Se guarda el JSON de datos en el Key de la moneda
+        await self.redis.set(key, json.dumps(trade_data))
+        print(f"📝  Posición registrada en Redis: {symbol} {side.upper()} | Entry: {entry_price}")
     
     # FUNCTION - Retorna la distancia en % entre el precio de entrada y el SL calculado al entrar
-    def get_entry_atr_distance_pct(self, symbol):
-        if symbol in self.open_positions:
-            return self.open_positions[symbol].get('entry_atr_distance_pct', 0.0)
+    async def get_entry_atr_distance_pct(self, symbol):
+        key = f"{self.PREFIX_POS}{symbol}"
+        sym_data = await self.redis.get(key)
+        if sym_data:
+            return json.loads(sym_data).get('entry_atr_distance_pct', 0.0)
         return 0.0
 
     # FUNCTION - Remueve una posición del estado
-    def close_position(self, symbol, trigger_cooldown=False):
-        if symbol in self.open_positions:
-            del self.open_positions[symbol]
-        if symbol in self.highest_pnl:
-            del self.highest_pnl[symbol]
+    async def close_position(self, symbol, trigger_cooldown=False):
+        await self.redis.delete(f"{self.PREFIX_POS}{symbol}")
+        await self.redis.delete(f"{self.PREFIX_PNL}{symbol}")
         if trigger_cooldown:
-            self.trigger_cooldown(symbol)
-        self._dirty = True
+            await self.trigger_cooldown(symbol)
 
     # FUNCTION - Actualiza el PnL máximo
-    def update_highest_pnl(self, symbol, current_pnl_pct):
-        if symbol not in self.highest_pnl or current_pnl_pct > self.highest_pnl[symbol]:
-            self.highest_pnl[symbol] = current_pnl_pct
-            self._dirty = True
-        return self.highest_pnl.get(symbol, 0.0)
+    async def update_highest_pnl(self, symbol, current_pnl_pct):
+        key = f"{self.PREFIX_PNL}{symbol}"
+        val = await self.redis.get(key)
+        highest = float(val) if val else 0.0
+        if current_pnl_pct > highest:
+            highest = current_pnl_pct
+            await self.redis.set(key, str(highest))
+        return highest
 
-    # FUNCTION - Activa el cooldown para un símbolo
-    def trigger_cooldown(self, symbol):
+    # FUNCTION - Activa el cooldown para un símbolo usando el TTL de Redis
+    async def trigger_cooldown(self, symbol):
+        key = f"{self.PREFIX_COOL}{symbol}"
+        ttl_seconds = int(self.cooldown_minutes * 60)
+        await self.redis.setex(key, ttl_seconds, "True")
         unlock_time = datetime.now(timezone.utc) + timedelta(minutes=self.cooldown_minutes)
-        self.active_cooldowns[symbol] = unlock_time
-        self._dirty = True
-        print(f"🥶  COOLDOWN: {symbol} bloqueado hasta {unlock_time.strftime('%H:%M:%S')}")
+        print(f"🥶  COOLDOWN: {symbol} bloqueado por {self.cooldown_minutes}m hasta {unlock_time.strftime('%H:%M:%S')} UTC")
 
     # FUNCTION - Verifica si el símbolo puede operar
-    def is_on_cooldown(self, symbol):
-        if symbol in self.active_cooldowns:
-            if datetime.now(timezone.utc) < self.active_cooldowns[symbol]:
-                return True
-            else:
-                del self.active_cooldowns[symbol]
-                self._dirty = True
-                print(f"🔓  {symbol} liberado del Cooldown.")
-        return False
+    async def is_on_cooldown(self, symbol):
+        key = f"{self.PREFIX_COOL}{symbol}"
+        return await self.redis.exists(key) > 0
 
-    # FUNCTION - Activa y desactive el Circuit Breaker
-    def activate_circuit_breaker(self, value):
-        if value == True and self.circuit_breaker_active == False:
-            self.circuit_breaker_active = True
-            self.circuit_breaker_enabled_at = datetime.now(timezone.utc) 
-            self.circuit_breaker_disabling_at = self.circuit_breaker_enabled_at + timedelta(hours=self.circuit_breaker_reset_hours)
-            self._dirty = True
-            self.flush()
-        elif value == False and self.circuit_breaker_active == True:
-            self.circuit_breaker_active = False
-            self.circuit_breaker_enabled_at = None
-            self.circuit_breaker_disabling_at = None
-            self._dirty = True
-            self.flush()
+    # FUNCTION - Bloquea los trades por 15 minutos si ya hay uno con la misma estrategia y dirección
+    async def register_candle_exposure(self, strategy: str, direction: str):
+        key = f"{self.PREFIX_EXP}{strategy.upper()}:{direction.upper()}"
+        ttl_seconds = 15 * 60
+        await self.redis.setex(key, ttl_seconds, "True")
+        print(f"🔒  Bloqueo para {strategy} {direction} activado por 15m.")
+
+    # FUNCTION - Verifica si ya existe un bloqueo activo en Redis para esta combinación
+    async def has_candle_exposure(self, strategy: str, direction: str) -> bool:
+        key = f"{self.PREFIX_EXP}{strategy.upper()}:{direction.upper()}"
+        return await self.redis.exists(key) > 0
+
+    # FUNCTION - Activa y desactiva el Circuit Breaker
+    async def activate_circuit_breaker(self, value: bool):
+        if value:
+            enabled_at = datetime.now(timezone.utc)
+            disabling_at = enabled_at + timedelta(hours=self.circuit_breaker_reset_hours)
+            await self.redis.hset(self.KEY_CB, mapping={
+                "active": "True",
+                "enabled_at": enabled_at.isoformat(),
+                "disabling_at": disabling_at.isoformat()
+            })
+        else:
+            await self.redis.hset(self.KEY_CB, mapping={
+                "active": "False",
+                "enabled_at": "",
+                "disabling_at": ""
+            })

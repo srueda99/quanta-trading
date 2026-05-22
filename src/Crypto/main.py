@@ -122,10 +122,10 @@ class CryptoOrchestrator:
                     return 0
             # Extraer y redondea los valores
             row = [
-                timestamp, 
-                trade_id, 
-                symbol, 
-                side, 
+                timestamp,
+                trade_id,
+                symbol,
+                side,
                 safe_round(entry_price),
                 safe_round(entry_amount),
                 strategy,
@@ -257,7 +257,7 @@ class CryptoOrchestrator:
             actual_entry = fill_price or current_price
             entry_atr_distance_pct = abs(actual_entry - sl_price) / actual_entry
             # Registro en el State Manager
-            self.state.register_trade(
+            await self.state.register_trade(
                 trade_id=trade_id,
                 symbol=symbol, 
                 side=side, 
@@ -348,7 +348,7 @@ class CryptoOrchestrator:
                 current_pnl_usd = float(position.get('unrealizedPnl') or 0.0)
                 pos_side = position['side']
                 qty = position['contracts']
-                trade_regime = self.state.open_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
+                trade_regime = await self.state.get_all_open_positions().get(symbol, {}).get('strategy', 'UNKNOWN')
                 # Calcula el PnL en base al precio de entrada y el precio actual
                 entry_price = float(position.get('entryPrice') or 0.0)
                 mark_price = float(position.get('markPrice') or 0.0)
@@ -368,7 +368,7 @@ class CryptoOrchestrator:
                     else:
                         print(f"😓  {position.get('symbol')} perdiendo {current_pnl_str} ({current_pnl_usd_str})")
                 # Actualiza la marca de agua
-                max_pnl = self.state.update_highest_pnl(symbol, current_pnl_pct)
+                max_pnl = await self.state.update_highest_pnl(symbol, current_pnl_pct)
                 # RiskManager audita si hay que cerrar la posición
                 exit_reason = self.risk.evaluate_exit_conditions(
                     symbol=symbol,
@@ -377,7 +377,7 @@ class CryptoOrchestrator:
                     side=pos_side,
                     entry_price=entry_price,
                     mark_price=float(position.get('markPrice') or 0.0),
-                    entry_atr_distance_pct=self.state.get_entry_atr_distance_pct(symbol),
+                    entry_atr_distance_pct=await self.state.get_entry_atr_distance_pct(symbol),
                     trade_regime=trade_regime,
                     debug=debug
                 )
@@ -392,10 +392,10 @@ class CryptoOrchestrator:
                     # Se activa el cooldown si la posición se cerró por Stop Loss
                     is_loss = exit_reason == "SL"
                     if is_loss:
-                        self.state.trigger_cooldown(symbol)
-                        self.circuit_breaker.record_trade_result(current_pnl_usd)
+                        await self.state.trigger_cooldown(symbol)
+                        await self.circuit_breaker.record_trade_result(current_pnl_usd)
                     else:
-                        self.circuit_breaker.record_trade_result(current_pnl_usd)
+                        await self.circuit_breaker.record_trade_result(current_pnl_usd)
             except Exception as e:
                 print(f"❌  Error gestionando posición de {position.get('symbol', '?')}: {e}")
                 self.notifier.error_alert(f"Error gestionando posición {symbol}")
@@ -410,8 +410,8 @@ class CryptoOrchestrator:
             params = {'reduceOnly': True}
             # Ejecuta la orden de cierre
             order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
-            trade_id = self.state.open_positions.get(symbol, {}).get('trade_id', 'UNKNOWN')
-            strategy = self.state.open_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
+            trade_id = await self.state.get_all_open_positions().get(symbol, {}).get('trade_id', 'UNKNOWN')
+            strategy = await self.state.get_all_open_positions().get(symbol, {}).get('strategy', 'UNKNOWN')
             # Registra el cierre en la base de datos
             await self.db.log_trade_exit(
                 trade_id=trade_id,
@@ -431,8 +431,8 @@ class CryptoOrchestrator:
                     pnl_usd=pnl_usd_str)
             self.notifier.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
             print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
-            # Limpieza del estado local (sin cooldown automático — el orquestador decide)
-            self.state.close_position(symbol, trigger_cooldown=False)
+            # Limpieza del estado local
+            await self.state.close_position(symbol, trigger_cooldown=False)
         except Exception as e:
             print(f"❌  Error cerrando posición de {symbol}: {e}")
             self.notifier.error_alert("Error cerrando posición de {symbol}")
@@ -446,7 +446,7 @@ class CryptoOrchestrator:
             if debug:
                 print(f"🔒  {symbol} ya tiene una posición abierta.")
             return
-        if self.state.is_on_cooldown(symbol): 
+        if await self.state.is_on_cooldown(symbol): 
             if debug:
                 print(f"🥶  {symbol} está en cooldown.")
             return
@@ -468,6 +468,11 @@ class CryptoOrchestrator:
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
         market_score = market_state.get('score')
+        # Filtro de sobreexposición por activos correlacionados
+        if await self.state.has_candle_exposure(regime, direction):
+            if debug:
+                print(f"🛑  Ya existe un trade activo para {regime} en dirección {direction} dentro de esta vela. Saltando {symbol}.")
+            return
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
@@ -513,12 +518,12 @@ class CryptoOrchestrator:
             async with self.trade_lock:
                 # Doble check del límite de posiciones
                 if self.current_open_positions >= self.max_open_positions:
-                    print(f"🛑  Freno dinámico: Límite de {self.max_open_positions} posiciones alcanzado. Ignorando señal de {symbol}.")
+                    print(f"🛑  Límite de {self.max_open_positions} posiciones alcanzado. Ignorando señal de {symbol}.")
                     return
                 # Obtiene el número de posiciones abiertas por estrategia
                 momentum_trades = 0
                 bollinger_trades = 0
-                for pos_data in self.state.open_positions.values():
+                for pos_data in await self.state.get_all_open_positions().values():
                     saved_strategy = pos_data.get('strategy', '').upper()
                     if 'MOMENTUM' in saved_strategy:
                         momentum_trades += 1
@@ -530,6 +535,10 @@ class CryptoOrchestrator:
                 elif regime == 'BOLLINGER' and bollinger_trades >= self.max_open_positions_strategy:
                     print(f"🚨  Sobreexposición: Límite de {self.max_open_positions_strategy} posiciones de BOLLINGER alcanzado. Ignorando {symbol}.")
                     return
+                # Doble check de filtro de sobreexposición por vela
+                if await self.state.has_candle_exposure(regime, direction):
+                    print(f"🚨  Ya se ejecutó un trade {regime} {direction} mientras procesábamos. Cancelando {symbol}.")
+                    return
                 # Ejecuta la orden y evalúa si fue exitosa
                 success, margin_used = await self.execute_order(
                     symbol, side, total_result, current_price, stats, notes=notes, trade_regime=regime
@@ -538,17 +547,18 @@ class CryptoOrchestrator:
                 if success:
                     self.current_open_positions += 1
                     self.current_available_capital -= margin_used
+                    await self.state.register_candle_exposure(regime, direction)
                     if debug:
                         print(f"📉  Memoria actualizada: {self.current_open_positions}/{self.max_open_positions} posiciones. Saldo restante: ${self.current_available_capital:.2f}")
 
     # FUNCTION - Verifica que el estado local coincida con el exchange
     async def fetch_open_positions(self, bybit_symbols):
         # Auditoría de estado, verifica que el estado local coincida con el exchange
-        json_symbols = list(self.state.open_positions.keys())
+        json_symbols = list(await self.state.get_all_open_positions().keys())
         for sym in json_symbols:
             if sym not in bybit_symbols:
                 # Recupera la info del State
-                pos_info = self.state.open_positions.get(sym, {})
+                pos_info = await self.state.get_all_open_positions().get(sym, {})
                 qty_audit = pos_info.get('quantity', 0)
                 entry_audit = pos_info.get('entry_price', 0)
                 strat_audit = pos_info.get('strategy', 'N/A')
@@ -570,9 +580,9 @@ class CryptoOrchestrator:
                 msg = f"🧹  Auditoría: {sym} tocó SL en Bybit. Registrando pérdida real: {pnl_str} (${pnl_usd:.2f})"
                 print(msg)
                 # Pasa la perdida al Circuit Breaker
-                self.circuit_breaker.record_trade_result(pnl_usd)
+                await self.circuit_breaker.record_trade_result(pnl_usd)
                 pnl_usd_str = f"${pnl_usd:.2f}"
-                trade_id = self.state.open_positions.get(sym, {}).get('trade_id', 'UNKNOWN')
+                trade_id = await self.state.get_all_open_positions().get(sym, {}).get('trade_id', 'UNKNOWN')
                 # Registra el cierre en la base de datos
                 await self.db.log_trade_exit(
                     trade_id=trade_id,
@@ -594,12 +604,12 @@ class CryptoOrchestrator:
                 # Notificación a Telegram
                 self.notifier.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
                 # Limpia el archivo state.json local y activa Cooldown
-                self.state.close_position(sym, trigger_cooldown=True)
+                await self.state.close_position(sym, trigger_cooldown=True)
         # Registra posiciones huérfanas
         for sym in bybit_symbols:
             if sym not in json_symbols:
                 print(f"⚠️   Auditoría: {sym} está en Bybit pero no en JSON. Sincronizando...")
-                self.state.register_trade(
+                await self.state.register_trade(
                     symbol=sym, side="unknown", entry_price=0, quantity=0, strategy="Orphan/Manual", sl_price=0.0
                 )
 
@@ -652,8 +662,8 @@ class CryptoOrchestrator:
                 # Circuit Breaker
                 available_capital, total_equity = await self._fetch_account_balances()
                 self.current_available_capital = available_capital
-                self.circuit_breaker.update_equity(total_equity)
-                self.circuit_breaker.is_friday_afternoon()
+                await self.circuit_breaker.update_equity(total_equity)
+                await self.circuit_breaker.is_friday_afternoon()
                 if not self.circuit_breaker.can_trade():
                     msg = f"🔐  CIRCUIT BREAKER ACTIVADO. Bot en modo solo-cierre."
                     print(msg)
@@ -664,7 +674,6 @@ class CryptoOrchestrator:
                     await self.fetch_open_positions(bybit_symbols)
                     await self.manage_open_positions(positions, debug)
                     liq = await self.friday_liquidation(positions)
-                    self.state.flush()
                     if liq:
                         await asyncio.sleep(10)
                         self.notifier.send(message="*BOT EN REPOSO DE FIN DE SEMANA*\n🥱😪😴💤", level="INFO")
@@ -678,7 +687,6 @@ class CryptoOrchestrator:
                 # Control del número de posiciones
                 if self.current_open_positions >= self.max_open_positions:
                     print(f"🔐  Se alcanzó el límite de posiciones ({self.max_open_positions}). Bot en modo solo-cierre.\n")
-                    self.state.flush()
                     break
                 # Análisis de entrada, se crea un semáforo para controlar la concurrencia
                 sem = asyncio.Semaphore(3)
@@ -696,7 +704,6 @@ class CryptoOrchestrator:
                         print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
                         self.notifier.error_alert(f"Error analizando {sym}")
                 # Flush de estado para escribir en disco
-                self.state.flush()
                 break
             except Exception as e:
                 wait = 2 ** attempt * 30
@@ -728,7 +735,7 @@ async def main():
     bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
     while True:
         # Check del timer del Circuit Breaker
-        bot.circuit_breaker.check_reset_timer()
+        await bot.circuit_breaker.check_reset_timer()
         await bot.run_cycle(debug=args.debug)
         await asyncio.sleep(bot.sleep_interval)
 

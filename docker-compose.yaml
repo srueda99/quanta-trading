@@ -31,3 +31,15 @@ services:
       - ./state.json:/app/state.json
       # Reescritura de configuración sin recompilar
       - ./config_crypto.json:/app/config.json
+  redis:
+    # Imagen oficial
+    image: redis:8.6.3-alpine
+    container_name: quanta-redis
+    ports:
+      - "6379:6379"
+    restart: always
+    volumes:
+      - redis_data:/data
+
+volumes:
+  redis_data:

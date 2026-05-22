@@ -42,9 +42,8 @@ class StateManager:
 
     # FUNCTION - Devuelve todas las posiciones abiertas
     async def get_all_open_positions(self):
-        keys = await self.redis.keys(f"{self.PREFIX_POS}*")
         open_positions = {}
-        for key in keys:
+        async for key in self.redis.scan_iter(match=f"{self.PREFIX_POS}*"):
             symbol = key.replace(self.PREFIX_POS, "")
             sym_data = await self.redis.get(key)
             if sym_data:

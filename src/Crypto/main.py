@@ -348,7 +348,8 @@ class CryptoOrchestrator:
                 current_pnl_usd = float(position.get('unrealizedPnl') or 0.0)
                 pos_side = position['side']
                 qty = position['contracts']
-                trade_regime = await self.state.get_all_open_positions().get(symbol, {}).get('strategy', 'UNKNOWN')
+                all_positions = await self.state.get_all_open_positions()
+                trade_regime = all_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
                 # Calcula el PnL en base al precio de entrada y el precio actual
                 entry_price = float(position.get('entryPrice') or 0.0)
                 mark_price = float(position.get('markPrice') or 0.0)
@@ -410,8 +411,9 @@ class CryptoOrchestrator:
             params = {'reduceOnly': True}
             # Ejecuta la orden de cierre
             order = await asyncio.to_thread(self.account.exchange.create_market_order, symbol, close_side, qty, params=params)
-            trade_id = await self.state.get_all_open_positions().get(symbol, {}).get('trade_id', 'UNKNOWN')
-            strategy = await self.state.get_all_open_positions().get(symbol, {}).get('strategy', 'UNKNOWN')
+            all_positions = await self.state.get_all_open_positions()
+            trade_id = all_positions.get(symbol, {}).get('trade_id', 'UNKNOWN')
+            strategy = all_positions.get(symbol, {}).get('strategy', 'UNKNOWN')
             # Registra el cierre en la base de datos
             await self.db.log_trade_exit(
                 trade_id=trade_id,
@@ -523,7 +525,8 @@ class CryptoOrchestrator:
                 # Obtiene el número de posiciones abiertas por estrategia
                 momentum_trades = 0
                 bollinger_trades = 0
-                for pos_data in await self.state.get_all_open_positions().values():
+                all_positions = await self.state.get_all_open_positions()
+                for pos_data in all_positions.values():
                     saved_strategy = pos_data.get('strategy', '').upper()
                     if 'MOMENTUM' in saved_strategy:
                         momentum_trades += 1
@@ -554,11 +557,12 @@ class CryptoOrchestrator:
     # FUNCTION - Verifica que el estado local coincida con el exchange
     async def fetch_open_positions(self, bybit_symbols):
         # Auditoría de estado, verifica que el estado local coincida con el exchange
-        json_symbols = list(await self.state.get_all_open_positions().keys())
+        all_positions = await self.state.get_all_open_positions()
+        json_symbols = list(all_positions.keys())
         for sym in json_symbols:
             if sym not in bybit_symbols:
                 # Recupera la info del State
-                pos_info = await self.state.get_all_open_positions().get(sym, {})
+                pos_info = all_positions.get(sym, {})
                 qty_audit = pos_info.get('quantity', 0)
                 entry_audit = pos_info.get('entry_price', 0)
                 strat_audit = pos_info.get('strategy', 'N/A')
@@ -582,7 +586,7 @@ class CryptoOrchestrator:
                 # Pasa la perdida al Circuit Breaker
                 await self.circuit_breaker.record_trade_result(pnl_usd)
                 pnl_usd_str = f"${pnl_usd:.2f}"
-                trade_id = await self.state.get_all_open_positions().get(sym, {}).get('trade_id', 'UNKNOWN')
+                trade_id = all_positions.get(sym, {}).get('trade_id', 'UNKNOWN')
                 # Registra el cierre en la base de datos
                 await self.db.log_trade_exit(
                     trade_id=trade_id,

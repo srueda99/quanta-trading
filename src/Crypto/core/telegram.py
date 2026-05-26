@@ -200,10 +200,11 @@ class Telegram:
         # Muestra el estado del Circuit Breaker
         elif cmd == "/cb_status":
             cb_data = await self.circuit_breaker.get_status()
+            cb_reason = cb_data.get('reason', 'N/A') if cb_data.get('reason', 'N/A') is not None else "N/A"
             cb_status_text = (
                 f"*Estado del Circuit Breaker*\n\n"
                 f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_data['tripped'] else '🟢 INACTIVO (Operando)'}\n"
-                f"*Razón:* {cb_data.get('reason', 'N/A')}\n"
+                f"*Razón:* {cb_reason}\n"
                 f"*Pérdidas consecutivas actuales:* {cb_data.get('consecutive_losses', '0')}\n"
                 f"*Pérdida acumulada diaria:* {cb_data.get('daily_pnl_pct', '0'):.2f}%"
             )

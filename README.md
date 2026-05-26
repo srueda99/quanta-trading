@@ -98,7 +98,9 @@ src/
 
 - Se endurece la condición de reversión para Bollinger en LONG.
 
-### Versión 2.X (En Progreso)
+### Versión 2.X
+
+#### v2.0
 
 - AWS Policy para eliminar logs antiguos en S3.
 - Estado manejado por el State Manager con Redis.

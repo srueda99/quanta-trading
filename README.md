@@ -101,8 +101,6 @@ src/
 ### Versión 2.X (En Progreso)
 
 - Integración con Lambda para eliminar logs antiguos en S3.
-- Integración con CloudWatch para un monitoreo completo del bot.
-- Cooldown por símbolo, estrategia y dirección.
 - Estado manejado por el State Manager con Redis.
 - El bot puede ser controlado por comandos desde Telegram.
 - Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).
@@ -111,8 +109,10 @@ src/
 
 - MLOps (Limpieza de datos y entrenamiento de un modelo de ML).
 - OpenClaw corriendo para análisis inteligente de parámetros.
+- Integración con CloudWatch para un monitoreo completo del bot.
 
 ### Posibles Mejoras Futuras
 
 - Sistema de puntos para Bollinger Reversion.
 - Estrategia de Exhausting Reversion.
+- Cooldown por símbolo, estrategia y dirección.

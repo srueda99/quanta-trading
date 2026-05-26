@@ -40,6 +40,21 @@ class StateManager:
         val = await self.redis.hget(self.KEY_CB, "disabling_at")
         return datetime.fromisoformat(val) if val else None
 
+    # FUNCTION - Verifica conexión con reintento profesional
+    async def verify_redis_connection(self):
+        import asyncio
+        retries = 3
+        for i in range(retries):
+            try:
+                await self.redis.ping()
+                print("✅  Conexión exitosa con Redis")
+                return True
+            except Exception as e:
+                print(f"⚠️   Intento {i+1} fallido: Redis no responde. Reintentando...")
+                await asyncio.sleep(2)
+        print("❌  Error crítico: No se pudo conectar a Redis tras 3 intentos.")
+        return False
+
     # FUNCTION - Devuelve todas las posiciones abiertas
     async def get_all_open_positions(self):
         open_positions = {}

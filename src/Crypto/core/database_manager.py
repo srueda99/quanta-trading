@@ -92,6 +92,21 @@ class DatabaseManager:
         except Exception as e:
             print(f"❌  Error al guardar métricas de mercado para {symbol}: {e}")
 
+    # FUNCTION - Obtiene la rentabilidad por estrategia
+    async def get_strategy_pnl(self):
+        query = """
+            SELECT strategy, SUM(pnl_usd) AS usd
+            FROM trades
+            WHERE status = 'CLOSED'
+            GROUP BY strategy;
+        """
+        try:
+            async with self.pool.acquire() as cxn:
+                return await cxn.fetch(query)
+        except Exception as e:
+            print(f"❌  Error consultando historial en BD: {e}")
+            return []
+
     # FUNCTION - Auxiliar para redondear decimales
     def _safe_round(self, value, decimals=4):
         try:

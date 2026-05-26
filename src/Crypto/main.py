@@ -12,7 +12,7 @@ from core.market_analyzer import MarketAnalyzer
 from core.state_manager import StateManager
 from core.risk_manager import RiskManager
 from core.circuit_breaker import CircuitBreaker
-from core.notifier import Notifier
+from core.telegram import Telegram
 from core.database_manager import DatabaseManager
 # Importa las estrategias
 from strategies.momentum_breakout import MomentumBreakout
@@ -41,8 +41,9 @@ class CryptoOrchestrator:
         self.analyzer = MarketAnalyzer(self.config)
         self.state = StateManager(self.config)
         self.risk = RiskManager(self.config)
-        self.notifier = Notifier()
-        self.circuit_breaker = CircuitBreaker(config=self.config, state_manager=self.state, notifier=self.notifier)
+        self.db = DatabaseManager()
+        self.telegram = Telegram(state_manager=self.state, db_manager=self.db, orchestrator=self)
+        self.circuit_breaker = CircuitBreaker(config=self.config, state_manager=self.state, notifier=self.telegram)
         # Instancia las Estrategias
         p_mom = self.config['strategy_parameters']['momentum_pullback']
         p_boll = self.config['strategy_parameters']['bollinger_reversion']
@@ -74,7 +75,6 @@ class CryptoOrchestrator:
         if csv_enabled:
             self.init_csv_trades()
             self.init_csv_results()
-        self.db = DatabaseManager()
         # Heartbeat para Docker healthcheck
         self.heartbeat_file = "heartbeat.txt"
         # Variables de estado dinámico
@@ -89,7 +89,7 @@ class CryptoOrchestrator:
                 return json.load(file)
         except Exception as e:
             print(f"❌  Error crítico: No se pudo cargar {path}. Detalles: {e}")
-            self.notifier.error_alert(f"Error crítico: No se pudo cargar {path}")
+            self.telegram.error_alert(f"Error crítico: No se pudo cargar {path}")
             exit(1)
 
     # FUNCTION - Inicializa el CSV de los trades para el análisis y visualización de datos
@@ -146,7 +146,7 @@ class CryptoOrchestrator:
                 writer.writerow(row)
         except Exception as e:
             print(f"❌  Error escribiendo en log: {e}")
-            self.notifier.error_alert(f"Error escribiendo en el log de trades")
+            self.telegram.error_alert(f"Error escribiendo en el log de trades")
 
     # FUNCTION - Registra un resultado en el CSV
     def log_result(self, trade_id, symbol, side, strategy, result, pnl, pnl_usd):
@@ -157,7 +157,7 @@ class CryptoOrchestrator:
                 writer.writerow([timestamp, trade_id, symbol, side, strategy, result, pnl, pnl_usd])
         except Exception as e:
             print(f"❌  Error escribiendo en log: {e}")
-            self.notifier.error_alert(f"Error escribiendo en el log de resultados")
+            self.telegram.error_alert(f"Error escribiendo en el log de resultados")
 
     # FUNCTION - Escribe el archivo de heartbeat para Docker healthcheck
     def _write_heartbeat(self):
@@ -179,7 +179,7 @@ class CryptoOrchestrator:
                 return float(usdt.get('free') or 0.0)
         except Exception as e:
             print(f"❌  Error obteniendo balance: {e}")
-            self.notifier.error_alert(f"Error obteniendo balance")
+            self.telegram.error_alert(f"Error obteniendo balance")
             return 0.0
 
     # FUNCTION - Obtiene el capital libre y el capital total tras cada ciclo
@@ -198,7 +198,7 @@ class CryptoOrchestrator:
                 return float(usdt.get('free') or 0.0), float(usdt.get('total') or 0.0)
         except Exception as e:
             print(f"❌  Error obteniendo balances: {e}")
-            self.notifier.error_alert(f"Error obteniendo balances")
+            self.telegram.error_alert(f"Error obteniendo balances")
             return 0.0, 0.0
 
     # FUNCTION - Ejecuta la orden
@@ -304,12 +304,12 @@ class CryptoOrchestrator:
                             stats=stats
                 )
             # Notifica por Telegram
-            self.notifier.trade_alert(symbol.replace("/USDT:USDT", ""), side, usdt_value, notes, score)
+            self.telegram.trade_alert(symbol.replace("/USDT:USDT", ""), side, usdt_value, notes, score)
             print(f"✅  Orden registrada ({notes}) | Fill: {fill_price} | Slippage: {slippage_pct:.4f}%" if fill_price else f"✅  Orden registrada ({notes})")
             return True, required_margin
         except Exception as e:
             print(f"❌  Error ejecutando orden para {symbol}: {e}")
-            self.notifier.error_alert(f"Error ejecutando orden para {symbol}")
+            self.telegram.error_alert(f"Error ejecutando orden para {symbol}")
             return False, 0.0
 
     # FUNCTION - Verifica que la orden se haya ejecutado correctamente del lado del exchange
@@ -331,7 +331,7 @@ class CryptoOrchestrator:
             return fill_price, 0.0
         except Exception as e:
             print(f"❌  {symbol}: No se pudo verificar el fill: {e}")
-            self.notifier.error_alert(f"No se pudo verificar el fill de la orden {symbol}")
+            self.telegram.error_alert(f"No se pudo verificar el fill de la orden {symbol}")
             return None, None
 
     # FUNCTION - Gestiona las posiciones abiertas
@@ -399,7 +399,7 @@ class CryptoOrchestrator:
                         await self.circuit_breaker.record_trade_result(current_pnl_usd)
             except Exception as e:
                 print(f"❌  Error gestionando posición de {position.get('symbol', '?')}: {e}")
-                self.notifier.error_alert(f"Error gestionando posición {symbol}")
+                self.telegram.error_alert(f"Error gestionando posición {symbol}")
         # Retorna el número de posiciones abiertas         
         return len(open_positions)
 
@@ -431,13 +431,13 @@ class CryptoOrchestrator:
                     result=notes.upper(),
                     pnl=pnl_str,
                     pnl_usd=pnl_usd_str)
-            self.notifier.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
+            self.telegram.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
             print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
             # Limpieza del estado local
             await self.state.close_position(symbol, trigger_cooldown=False)
         except Exception as e:
             print(f"❌  Error cerrando posición de {symbol}: {e}")
-            self.notifier.error_alert("Error cerrando posición de {symbol}")
+            self.telegram.error_alert("Error cerrando posición de {symbol}")
 
     # FUNCTION - Analiza la moneda y direcciona según corresponde
     async def analyze_single_crypto(self, symbol, open_symbols, debug=False):
@@ -606,7 +606,7 @@ class CryptoOrchestrator:
                         pnl_usd=pnl_usd_str
                     )
                 # Notificación a Telegram
-                self.notifier.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
+                self.telegram.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
                 # Limpia el archivo state.json local y activa Cooldown
                 await self.state.close_position(sym, trigger_cooldown=True)
         # Registra posiciones huérfanas
@@ -681,7 +681,7 @@ class CryptoOrchestrator:
                     liq = await self.friday_liquidation(positions)
                     if liq:
                         await asyncio.sleep(10)
-                        self.notifier.send(message="*BOT EN REPOSO DE FIN DE SEMANA*\n🥱😪😴💤", level="INFO")
+                        await self.telegram.send(message="*BOT EN REPOSO DE FIN DE SEMANA*\n🥱😪😴💤", level="INFO")
                     break
                 # Fetch de posiciones
                 positions = await asyncio.to_thread(self.account.exchange.fetch_positions)
@@ -707,7 +707,7 @@ class CryptoOrchestrator:
                 for sym, res in zip(self.symbols, results):
                     if isinstance(res, Exception):
                         print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
-                        self.notifier.error_alert(f"Error analizando {sym}")
+                        self.telegram.error_alert(f"Error analizando {sym}")
                 # Flush de estado para escribir en disco
                 break
             except Exception as e:
@@ -715,7 +715,7 @@ class CryptoOrchestrator:
                 error_msg = f"❌  Error en el ciclo (intento {attempt+1}/3): {e}"
                 print(error_msg)
                 if attempt == 2:
-                    self.notifier.error_alert(f"3 intentos fallidos consecutivos: {e}")
+                    self.telegram.error_alert(f"3 intentos fallidos consecutivos: {e}")
                 print(f"⏳  Reintentando en {wait} segundos...")
                 await asyncio.sleep(wait)
         print(f"\n🏁  CICLO TERMINADO [{time.strftime('%X')}]")
@@ -739,12 +739,18 @@ async def main():
     bot.account.account_details()
     if not await bot.state.verify_redis_connection():
         raise SystemExit("El bot no puede operar sin Redis.")
-    bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
-    while True:
-        # Check del timer del Circuit Breaker
-        await bot.circuit_breaker.check_reset_timer()
-        await bot.run_cycle(debug=args.debug)
-        await asyncio.sleep(bot.sleep_interval)
+    telegram_listener_task = asyncio.create_task(bot.telegram.start_listener())
+    await bot.telegram.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
+    try:
+        while True:
+            # Check del timer del Circuit Breaker
+            await bot.circuit_breaker.check_reset_timer()
+            await bot.run_cycle(debug=args.debug)
+            await asyncio.sleep(bot.sleep_interval)
+    finally:
+        telegram_listener_task.cancel()
+        await bot.telegram.close()
+        await bot.db.close()
 
 # MAIN THREAD
 if __name__ == "__main__":

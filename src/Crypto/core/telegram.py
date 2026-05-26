@@ -1,0 +1,208 @@
+import os
+import asyncio
+import aiohttp
+from datetime import datetime, timezone
+
+class Telegram:
+    """
+    Notifica eventos de trading e implementa un Listener
+    para ejecutar comandos remotos desde Telegram.
+    """
+    # FUNCTION - De inicio para obtener el bot y chat de Telegram
+    def __init__(self, state_manager=None, db_manager=None, orchestrator=None):
+        self.token = os.getenv('TELEGRAM_BOT_TOKEN')
+        self.chat_id = os.getenv('TELEGRAM_CHAT_ID')
+        # Inicializa las clases externas
+        self.state = state_manager
+        self.db = db_manager
+        self.orchestrator = orchestrator
+        # Variables para el listener de Telegram
+        self.last_update_id = 0
+        self.session = None
+        # Si se pasan las variables de entorno, el bot se activa
+        self.enabled = bool(self.token and self.chat_id)
+        if self.enabled:
+            print("📱 Notificaciones e Interfaz Interactiva de Telegram activadas.")
+        else:
+            print("ℹ️ Interfaz de Telegram desactivada.")
+
+    # FUNCTION - Inicializa la sesión HTTP asíncrona
+    async def init_session(self):
+        if self.enabled and not self.session:
+            self.session = aiohttp.ClientSession()
+
+    # FUNCTION - Cierra la sesión HTTP al apagar el bot
+    async def close(self):
+        if self.session:
+            await self.session.close()
+
+    # FUNCTION - Envía un mensaje a Telegram
+    async def send(self, message, level="INFO"):
+        if not self.enabled:
+            return
+        await self.init_session()
+        try:
+            # Construye el mensaje a enviar
+            prefix = {
+                "INFO": "ℹ️",
+                "WARNING": "⚠️",
+                "ERROR": "🚨",
+                "CIRCUIT_BREAKER_ACTIVE": "🛡️",
+                "CIRCUIT_BREAKER_DEACTIVATED": "⚔️",
+                "TRADE": "📊",
+                "SL": "⭕",
+                "TS": "✅",
+                "COMMANDS": "🤖"
+            }.get(level, "📌")
+            full_message = f"{prefix} *QUANTA BOT*\n{message}"
+            url = f"https://api.telegram.org/bot{self.token}/sendMessage"
+            payload = {
+                "chat_id": self.chat_id,
+                "text": full_message,
+                "parse_mode": "Markdown",
+                "disable_web_page_preview": True
+            }
+            async with self.session.post(url, json=payload, timeout=10) as response:
+                if response.status != 200:
+                    print(f"⚠️   Telegram API respondió con status {response.status}")
+        except Exception as e:
+            print(f"❌  Error enviando notificación: {e}")
+
+    # FUNCTION - Notificación de los trades
+    def trade_alert(self, symbol, side, price, strategy, score):
+        msg = (
+            f"*{side.upper()}* `{symbol}`\n"
+            f"*Entrada:* ${price:,.1f}\n"
+            f"*Estrategia:* _{strategy}_\n"
+            f"*Score:* {score}"
+        )
+        asyncio.create_task(self.send(msg, level="TRADE"))
+
+    # FUNCTION - Notificación de los cierres
+    def close_alert(self, symbol, result, pnl_usd, pnl_pct):
+        msg = (
+            f"*{result.upper()}* `{symbol}`\n"
+            f"*USD:* {pnl_usd}\n"
+            f"*Porcentaje:* {pnl_pct}"
+        )
+        level = "SL" if result == "SL" or pnl_usd < 0 else "TS"
+        asyncio.create_task(self.send(msg, level=level))
+
+    # FUNCTION - Notificación de errores
+    def error_alert(self, error_msg):
+        asyncio.create_task(self.send(f"```\n{error_msg}\n```", level="ERROR"))
+
+    # FUNCTION - Notificación de Circuit Breaker
+    def circuit_breaker_alert(self, status, reason):
+        if status == "ENABLED":
+            asyncio.create_task(self.send(f"*CIRCUIT BREAKER ACTIVADO*\n{reason}", level="CIRCUIT_BREAKER_ACTIVE"))
+        else:
+            asyncio.create_task(self.send(f"*CIRCUIT BREAKER DESACTIVADO*\n{reason}", level="CIRCUIT_BREAKER_DEACTIVATED"))
+
+    # FUNCTION - Inicia el listener de Telegram en segundo plano
+    async def start_listener(self):
+        if not self.enabled:
+            return
+        await self.init_session()
+        print("📡  Listener de Telegram conectado y escuchando comandos...")
+        while True:
+            # Se conecta a la API de Telegram y espera 30 segundos a que lleguen mensajes
+            try:
+                url = f"https://api.telegram.org/bot{self.token}/getUpdates"
+                params = {"offset": self.last_update_id + 1, "timeout": 30}
+                async with self.session.get(url, params=params, timeout=35) as response:
+                    if response.status == 200:
+                        data = await response.json()
+                        if data.get("ok") and data.get("result"):
+                            await self._process_updates(data["result"])
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                print(f"❌  Error en el listener de Telegram: {e}")
+                await asyncio.sleep(5)
+
+    # FUNCTION - Procesa los mensajes recibidos
+    async def _process_updates(self, updates):
+        # Itera sobre cada mensaje recibido
+        for update in updates:
+            # Obtiene el contenido del mensaje
+            self.last_update_id = update["update_id"]
+            message = update.get("message")
+            # Salta si no hay mensaje o texto
+            if not message or "text" not in message:
+                continue
+            # Obtiene el ID del chat y el texto del mensaje
+            from_id = str(message["chat"]["id"])
+            text = message["text"].strip()
+            # Solo el Chat ID especificado puede ejecutar comandos
+            if from_id != str(self.chat_id):
+                print(f"🚨  Intento de intrusión detectado desde el Chat ID: {from_id}")
+                await self.send(f"*ALERTA DE INTRUSIÓN*\nIntento de intrusión detectado desde el Chat ID: {from_id}", level="ERROR")
+                continue
+            # Procesamiento de comandos
+            if text.startswith("/"):
+                await self._handle_command(text)
+
+    # FUNCTION - Procesa los comandos recibidos
+    async def _handle_command(self, command):
+        # Obtiene el comando
+        cmd = command.lower().split()[0]
+        # Muestra el texto de ayuda
+        if cmd == "/start" or cmd == "/help":
+            help_text = (
+                "*Comandos de Control*\n\n"
+                "`/status` - Ver estado general del sistema\n"
+                "`/balance` - Ver balance de cuenta en vivo\n"
+                "`/history` - Ver rendimiento histórico por estrategia\n"
+                "`/cb_on` - Forzar activación del Circuit Breaker\n"
+                "`/cb_off` - Desactivar el Circuit Breaker"
+            )
+            await self.send(help_text, level="COMMANDS")
+        # Muestra el estado general del bot
+        elif cmd == "/status":
+            cb_active = await self.state.circuit_breaker_active
+            open_pos = await self.state.get_all_open_positions()
+            status_text = (
+                f"*Estado de Quanta*\n\n"
+                f"*Fecha:* {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC\n"
+                f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_active else '🟢 INACTIVO (Operando)'}\n"
+                f"*Posiciones abiertas:* {len(open_pos)} / {self.orchestrator.max_open_positions if self.orchestrator else 'N/A'}"
+            )
+            await self.send(status_text, level="COMMANDS")
+        # Muestra el balance de la cuenta
+        elif cmd == "/balance":
+            if self.orchestrator:
+                # Usa las variables dinámicas de capital que maneja el orquestador
+                bal_text = (
+                    f"*Balance de Cuenta*\n\n"
+                    f"💰 *Capital Disponible:* ${self.orchestrator.current_available_capital:,.2f} USD\n"
+                    f"💰 *Posiciones Activas:* {self.orchestrator.current_open_positions}"
+                )
+                await self.send(bal_text, level="COMMANDS")
+            else:
+                await self.send("El Orquestador no está enlazado al Telegram.", level="ERROR")
+        # Muestra el historial de trades
+        elif cmd == "/history":
+            if self.db:
+                records = await self.db.get_strategy_pnl()
+                if not records:
+                    await self.send("No se encontraron trades cerrados en la base de datos.", level="INFO")
+                    return
+                history_text = "*Resumen de Rendimiento por Estrategia*\n\n"
+                for r in records:
+                    emoji = "🟢" if r['usd'] >= 0 else "🔴"
+                    history_text += f"{emoji} *{r['strategy']}* | ${r['usd']:.2f}\n"
+                await self.send(history_text, level="COMMANDS")
+            else:
+                await self.send("Base de datos no enlazada.", level="ERROR")
+        # Activa el Circuit Breaker
+        elif cmd == "/cb_on":
+            await self.state.activate_circuit_breaker(True)
+            await self.send("*Circuit Breaker activado manualmente.*\nEl bot no abrirá más posiciones.", level="COMMANDS")
+        # Desactiva el Circuit Breaker
+        elif cmd == "/cb_off":
+            await self.state.activate_circuit_breaker(False)
+            await self.send("*Circuit Breaker desactivado manualmente.*\nEl bot reanuda operaciones.", level="COMMANDS")
+        # Comandos no reconocidos    
+        else:
+            await self.send("*Comando no reconocido.*\nUsa `/help` para ver la lista.", level="COMMANDS")

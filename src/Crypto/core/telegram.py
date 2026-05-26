@@ -214,11 +214,13 @@ class Telegram:
             await self.state.activate_circuit_breaker(True)
             await self.send("*Circuit Breaker activado manualmente.*\nEl bot no abrirá más posiciones.", level="COMMANDS")
             self.circuit_breaker.trip_reason = "Activado manualmente"
+            print("🛟  CIRCUIT BREAKER ACTIVADO MANUALMENTE")
         # Desactiva el Circuit Breaker
         elif cmd == "/cb_off":
             await self.state.activate_circuit_breaker(False)
             await self.send("*Circuit Breaker desactivado manualmente.*\nEl bot reanuda operaciones.", level="COMMANDS")
             self.circuit_breaker.trip_reason = None
+            print("♻️  CIRCUIT BREAKER DESACTIVADO MANUALMENTE")
         # Comandos no reconocidos    
         else:
             await self.send("*Comando no reconocido.*\nUsa `/help` para ver la lista.", level="COMMANDS")

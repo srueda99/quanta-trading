@@ -432,10 +432,11 @@ class CryptoOrchestrator:
                     result=notes.upper(),
                     pnl=pnl_str,
                     pnl_usd=pnl_usd_str)
-            self.telegram.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
-            print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
             # Limpieza del estado local
             await self.state.close_position(symbol, trigger_cooldown=False)
+            # Envía la alerta de cierre
+            self.telegram.close_alert(symbol.replace("/USDT:USDT", ""), notes.upper(), pnl_usd_str, pnl_str)
+            print(f"✅  Posición de {symbol} cerrada exitosamente.\n")
         except Exception as e:
             print(f"❌  Error cerrando posición de {symbol}: {e}")
             self.telegram.error_alert("Error cerrando posición de {symbol}")
@@ -606,10 +607,10 @@ class CryptoOrchestrator:
                         pnl=pnl_str,
                         pnl_usd=pnl_usd_str
                     )
+                # Limpieza del estado y activación del Cooldown
+                await self.state.close_position(sym, trigger_cooldown=True)
                 # Notificación a Telegram
                 self.telegram.close_alert(sym.replace("/USDT:USDT", ""), "SL", pnl_usd_str, pnl_str)
-                # Limpia el archivo state.json local y activa Cooldown
-                await self.state.close_position(sym, trigger_cooldown=True)
         # Registra posiciones huérfanas
         for sym in bybit_symbols:
             if sym not in json_symbols:

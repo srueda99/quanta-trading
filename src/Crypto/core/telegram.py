@@ -86,7 +86,10 @@ class Telegram:
             f"*USD:* {pnl_usd}\n"
             f"*Porcentaje:* {pnl_pct}"
         )
-        level = "SL" if result == "SL" or pnl_usd < 0 else "TS"
+        if result == "SL" or pnl_pct.startswith("-"):
+            level = "SL"
+        else:
+            level = "TS"
         asyncio.create_task(self.send(msg, level=level))
 
     # FUNCTION - Notificación de errores
@@ -156,7 +159,8 @@ class Telegram:
                 "`/balance` - Ver balance de cuenta en vivo\n"
                 "`/history` - Ver rendimiento histórico por estrategia\n"
                 "`/cb_on` - Forzar activación del Circuit Breaker\n"
-                "`/cb_off` - Desactivar el Circuit Breaker"
+                "`/cb_off` - Desactivar el Circuit Breaker\n"
+                "`/cb_status` - Ver estado del Circuit Breaker"
             )
             await self.send(help_text, level="COMMANDS")
         # Muestra el estado general del bot

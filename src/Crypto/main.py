@@ -737,6 +737,8 @@ async def main():
     bot = CryptoOrchestrator(config_path=args.config_file, debug=args.debug, csv_enabled=args.csv)
     await bot.db.connect()
     bot.account.account_details()
+    if not await bot.state.verify_redis_connection():
+        raise SystemExit("El bot no puede operar sin Redis.")
     bot.notifier.send(message="*BOT INICIADO*\n🏇🏇🏇🏁", level="INFO")
     while True:
         # Check del timer del Circuit Breaker

@@ -109,7 +109,7 @@ class CircuitBreaker:
                 print("♻️  CIRCUIT BREAKER DESACTIVADO")
     
     # FUNCTION - Obtiene el estado actual del circuit breaker
-    def get_status(self):
+    async def get_status(self):
         return {
             "tripped": self.is_tripped,
             "reason": self.trip_reason,

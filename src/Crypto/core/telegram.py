@@ -9,13 +9,14 @@ class Telegram:
     para ejecutar comandos remotos desde Telegram.
     """
     # FUNCTION - De inicio para obtener el bot y chat de Telegram
-    def __init__(self, state_manager=None, db_manager=None, orchestrator=None):
+    def __init__(self, state_manager=None, db_manager=None, circuit_breaker=None, orchestrator=None):
         self.token = os.getenv('TELEGRAM_BOT_TOKEN')
         self.chat_id = os.getenv('TELEGRAM_CHAT_ID')
         # Inicializa las clases externas
         self.state = state_manager
         self.db = db_manager
         self.orchestrator = orchestrator
+        self.circuit_breaker = circuit_breaker
         # Variables para el listener de Telegram
         self.last_update_id = 0
         self.session = None
@@ -190,11 +191,23 @@ class Telegram:
                     return
                 history_text = "*Resumen de Rendimiento por Estrategia*\n\n"
                 for r in records:
+                    strat = r['strategy'].replace('_', ' ')
                     emoji = "🟢" if r['usd'] >= 0 else "🔴"
-                    history_text += f"{emoji} *{r['strategy']}* | ${r['usd']:.2f}\n"
+                    history_text += f"{emoji} *{strat}* | ${r['usd']:.2f}\n"
                 await self.send(history_text, level="COMMANDS")
             else:
                 await self.send("Base de datos no enlazada.", level="ERROR")
+        # Muestra el estado del Circuit Breaker
+        elif cmd == "/cb_status":
+            cb_data = await self.circuit_breaker.get_status()
+            cb_status_text = (
+                f"*Estado del Circuit Breaker*\n\n"
+                f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_data['tripped'] else '🟢 INACTIVO (Operando)'}\n"
+                f"*Razón:* {cb_data.get('reason', 'N/A')}\n"
+                f"*Pérdidas consecutivas actuales:* {cb_data.get('consecutive_losses', '0')}\n"
+                f"*Pérdida acumulada diaria:* {cb_data.get('daily_pnl_pct', '0')}%"
+            )
+            await self.send(cb_status_text, level="COMMANDS")
         # Activa el Circuit Breaker
         elif cmd == "/cb_on":
             await self.state.activate_circuit_breaker(True)

@@ -104,6 +104,7 @@ src/
 - Integración con CloudWatch para un monitoreo completo del bot.
 - Cooldown por símbolo, estrategia y dirección.
 - Estado manejado por el State Manager con Redis.
+- El bot puede ser controlado por comandos desde Telegram.
 - Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).
 
 ### Version 3.X (Planificado)

@@ -100,7 +100,7 @@ src/
 
 ### Versión 2.X (En Progreso)
 
-- Integración con Lambda para eliminar logs antiguos en S3.
+- AWS Policy para eliminar logs antiguos en S3.
 - Estado manejado por el State Manager con Redis.
 - El bot puede ser controlado por comandos desde Telegram.
 - Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).

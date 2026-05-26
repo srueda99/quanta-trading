@@ -44,6 +44,7 @@ class CryptoOrchestrator:
         self.db = DatabaseManager()
         self.telegram = Telegram(state_manager=self.state, db_manager=self.db, orchestrator=self)
         self.circuit_breaker = CircuitBreaker(config=self.config, state_manager=self.state, notifier=self.telegram)
+        self.telegram.circuit_breaker = self.circuit_breaker
         # Instancia las Estrategias
         p_mom = self.config['strategy_parameters']['momentum_pullback']
         p_boll = self.config['strategy_parameters']['bollinger_reversion']

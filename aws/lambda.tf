@@ -122,6 +122,7 @@ resource "aws_cloudwatch_log_group" "lambda_log_group" {
 # --- LOG CLEANUP POLICY ---
 
 resource "aws_s3_bucket_lifecycle_configuration" "log_cleanup" {
+  provider = aws.ohio
   bucket = var.s3_bucket_name
   rule {
     id     = "cleanup-old-logs"

@@ -82,12 +82,15 @@ class CircuitBreaker:
 
     # FUNCTION - Revisa si el tiempo de castigo ya expiró para reiniciar el sistema
     async def check_reset_timer(self):
-        # Sincronización proactiva con Redis al arrancar o en cada ciclo
+        # Sincronización proactiva con Redis en cada ciclo
         cb_active = await self.state_manager.circuit_breaker_active
         if cb_active:
             self.is_tripped = True
             if self.trip_reason is None:
                 self.trip_reason = "Restaurado desde Redis"
+        else:
+            self.is_tripped = False
+            self.trip_reason = None
         # Si no está activo, no hay nada que calcular
         if not self.is_tripped:
             return

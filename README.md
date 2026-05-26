@@ -107,6 +107,10 @@ src/
 - El bot puede ser controlado por comandos desde Telegram.
 - Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).
 
+#### v2.1
+
+- Nuevas funciones y queries desde Telegram.
+
 ### Version 3.X (Planificado)
 
 - MLOps (Limpieza de datos y entrenamiento de un modelo de ML).

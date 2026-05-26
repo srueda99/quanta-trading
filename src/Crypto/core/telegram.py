@@ -205,7 +205,7 @@ class Telegram:
                 f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_data['tripped'] else '🟢 INACTIVO (Operando)'}\n"
                 f"*Razón:* {cb_data.get('reason', 'N/A')}\n"
                 f"*Pérdidas consecutivas actuales:* {cb_data.get('consecutive_losses', '0')}\n"
-                f"*Pérdida acumulada diaria:* {cb_data.get('daily_pnl_pct', '0')}%"
+                f"*Pérdida acumulada diaria:* {cb_data.get('daily_pnl_pct', '0'):.2f}%"
             )
             await self.send(cb_status_text, level="COMMANDS")
         # Activa el Circuit Breaker

@@ -118,3 +118,19 @@ resource "aws_cloudwatch_log_group" "lambda_log_group" {
   name              = "/aws/lambda/quanta_ec2_scheduler"
   retention_in_days = 3
 }
+
+# --- LOG CLEANUP POLICY ---
+
+resource "aws_s3_bucket_lifecycle_configuration" "log_cleanup" {
+  bucket = var.s3_bucket_name
+  rule {
+    id     = "cleanup-old-logs"
+    status = "Enabled"
+    filter {
+      prefix = "quanta-bot/logs/"
+    }
+    expiration {
+      days = 20
+    }
+  }
+}

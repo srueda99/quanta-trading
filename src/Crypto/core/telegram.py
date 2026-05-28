@@ -157,10 +157,15 @@ class Telegram:
                 "*Comandos de Control*\n\n"
                 "`/status` - Ver estado general del sistema\n"
                 "`/balance` - Ver balance de cuenta en vivo\n"
-                "`/history` - Ver rendimiento histórico por estrategia\n"
+                "`/query_strategy` - Ver rendimiento histórico por estrategia\n"
+                "`/query_side` - Ver rendimiento histórico por dirección de mercado\n"
+                "`/query_symbol` - Ver rendimiento histórico por activo\n"
+                "`/query_day` - Ver rendimiento histórico por día de la semana\n"
+                "`/stats` - Ver estadísticas generales del bot\n"
                 "`/cb_on` - Forzar activación del Circuit Breaker\n"
                 "`/cb_off` - Desactivar el Circuit Breaker\n"
-                "`/cb_status` - Ver estado del Circuit Breaker"
+                "`/cb_status` - Ver estado del Circuit Breaker\n"
+                "`/clean_cooldowns` - Limpiar los cooldowns activos\n"
             )
             await self.send(help_text, level="COMMANDS")
         # Muestra el estado general del bot
@@ -186,8 +191,22 @@ class Telegram:
                 await self.send(bal_text, level="COMMANDS")
             else:
                 await self.send("El Orquestador no está enlazado al Telegram.", level="ERROR")
-        # Muestra el historial de trades
-        elif cmd == "/history":
+        # Muestra el rendimiento general del bot
+        elif cmd == "/stats":
+            if self.db:
+                records = await self.db.get_historic_pnl()
+                if not records:
+                    await self.send("No se encontraron trades cerrados en la base de datos.", level="INFO")
+                    return
+                history_text = "*Ganancia/Pérdida Total*\n\n"
+                for r in records:
+                    emoji = "🟢" if r['usd'] >= 0 else "🔴"
+                    history_text += f"{emoji} *TOTAL*: ${r['usd']:.2f}\n"
+                await self.send(history_text, level="COMMANDS")
+            else:
+                await self.send("Base de datos no enlazada.", level="ERROR")
+        # Muestra el rendimiento por estrategia
+        elif cmd == "/query_strategy":
             if self.db:
                 records = await self.db.get_strategy_pnl()
                 if not records:
@@ -198,6 +217,51 @@ class Telegram:
                     strat = r['strategy'].replace('_', ' ')
                     emoji = "🟢" if r['usd'] >= 0 else "🔴"
                     history_text += f"{emoji} *{strat}* | ${r['usd']:.2f}\n"
+                await self.send(history_text, level="COMMANDS")
+            else:
+                await self.send("Base de datos no enlazada.", level="ERROR")
+        # Muestra el rendimiento por dirección de mercado
+        elif cmd == "/query_side":
+            if self.db:
+                records = await self.db.get_side_pnl()
+                if not records:
+                    await self.send("No se encontraron trades cerrados en la base de datos.", level="INFO")
+                    return
+                history_text = "*Resumen de Rendimiento por Dirección de Mercado*\n\n"
+                for r in records:
+                    direction = r['side'].upper()
+                    emoji = "🟢" if r['usd'] >= 0 else "🔴"
+                    history_text += f"{emoji} *{direction}* | ${r['usd']:.2f}\n"
+                await self.send(history_text, level="COMMANDS")
+            else:
+                await self.send("Base de datos no enlazada.", level="ERROR")
+        # Muestra el rendimiento por activo
+        elif cmd == "/query_symbol":
+            if self.db:
+                records = await self.db.get_symbol_pnl()
+                if not records:
+                    await self.send("No se encontraron trades cerrados en la base de datos.", level="INFO")
+                    return
+                history_text = "*Resumen de Rendimiento por Activo*\n\n"
+                for r in records:
+                    symbol = r['symbol']
+                    emoji = "🟢" if r['usd'] >= 0 else "🔴"
+                    history_text += f"{emoji} *{symbol}* | ${r['usd']:.2f}\n"
+                await self.send(history_text, level="COMMANDS")
+            else:
+                await self.send("Base de datos no enlazada.", level="ERROR")
+        # Muestra el rendimiento por día de la semana
+        elif cmd == "/query_day":
+            if self.db:
+                records = await self.db.get_day_pnl()
+                if not records:
+                    await self.send("No se encontraron trades cerrados en la base de datos.", level="INFO")
+                    return
+                history_text = "*Resumen de Rendimiento por Día de la Semana*\n\n"
+                for r in records:
+                    day = r['day']
+                    emoji = "🟢" if r['usd'] >= 0 else "🔴"
+                    history_text += f"{emoji} *{day}* | ${r['usd']:.2f}\n"
                 await self.send(history_text, level="COMMANDS")
             else:
                 await self.send("Base de datos no enlazada.", level="ERROR")
@@ -225,6 +289,11 @@ class Telegram:
             await self.send("*Circuit Breaker desactivado manualmente.*\nEl bot reanuda operaciones.", level="COMMANDS")
             self.circuit_breaker.trip_reason = None
             print("♻️  CIRCUIT BREAKER DESACTIVADO MANUALMENTE")
+        # Limpia los cooldowns activos
+        elif cmd == "/clean_cooldowns":
+            await self.state.clean_cooldowns()
+            await self.send("*Cooldowns limpiados manualmente.*\nEl bot reanuda operaciones.", level="COMMANDS")
+            print("♻️  COOLDOWNS LIMPIADOS MANUALMENTE")
         # Comandos no reconocidos    
         else:
             await self.send("*Comando no reconocido.*\nUsa `/help` para ver la lista.", level="COMMANDS")

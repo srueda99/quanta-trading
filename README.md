@@ -109,7 +109,8 @@ src/
 
 #### v2.1
 
-- Nuevas funciones y queries desde Telegram.
+- Nuevos queries desde Telegram.
+- Se limpian los cooldowns desde Telegram.
 
 ### Version 3.X (Planificado)
 
@@ -122,3 +123,4 @@ src/
 - Sistema de puntos para Bollinger Reversion.
 - Estrategia de Exhausting Reversion.
 - Cooldown por símbolo, estrategia y dirección.
+- Modo Conservador, Medio y Agresivo.

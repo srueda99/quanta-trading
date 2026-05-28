@@ -64,6 +64,14 @@ class StateManager:
             if sym_data:
                 open_positions[symbol] = json.loads(sym_data)
         return open_positions
+    
+    # FUNCTION - Devuelve todos los símbolos en cooldown
+    async def get_all_cooldowns(self):
+        cooldowns = []
+        async for key in self.redis.scan_iter(match=f"{self.PREFIX_COOL}*"):
+            symbol = key.replace(self.PREFIX_COOL, "")
+            cooldowns.append(symbol)
+        return cooldowns
 
     # FUNCTION - Verifica si ya hay una posición activa para este símbolo
     async def has_open_position(self, symbol):

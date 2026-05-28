@@ -172,11 +172,14 @@ class Telegram:
         elif cmd == "/status":
             cb_active = await self.state.circuit_breaker_active
             open_pos = await self.state.get_all_open_positions()
+            cooldowns = await self.state.get_all_cooldowns()
+            cooldown_text = ", ".join(cooldowns) if len(cooldowns) > 0 else "Ninguno"
             status_text = (
                 f"*Estado de Quanta*\n\n"
                 f"*Fecha:* {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC\n"
                 f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_active else '🟢 INACTIVO (Operando)'}\n"
-                f"*Posiciones abiertas:* {len(open_pos)} / {self.orchestrator.max_open_positions if self.orchestrator else 'N/A'}"
+                f"*Total posiciones abiertas:* {len(open_pos)} / {self.orchestrator.max_open_positions if self.orchestrator else 'N/A'}\n"
+                f"*Cooldowns activos:* {cooldown_text}"
             )
             await self.send(status_text, level="COMMANDS")
         # Muestra el balance de la cuenta
@@ -259,7 +262,7 @@ class Telegram:
                     return
                 history_text = "*Resumen de Rendimiento por Día de la Semana*\n\n"
                 for r in records:
-                    day = r['day']
+                    day = r['day_week']
                     emoji = "🟢" if r['usd'] >= 0 else "🔴"
                     history_text += f"{emoji} *{day}* | ${r['usd']:.2f}\n"
                 await self.send(history_text, level="COMMANDS")

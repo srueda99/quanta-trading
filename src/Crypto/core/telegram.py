@@ -172,6 +172,7 @@ class Telegram:
         elif cmd == "/status":
             cb_active = await self.state.circuit_breaker_active
             open_pos = await self.state.get_all_open_positions()
+            pos_text = ", ".join(open_pos.keys()) if len(open_pos) > 0 else "Ninguna"
             cooldowns = await self.state.get_all_cooldowns()
             cooldown_text = ", ".join(cooldowns) if len(cooldowns) > 0 else "Ninguno"
             status_text = (
@@ -179,6 +180,7 @@ class Telegram:
                 f"*Fecha:* {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC\n"
                 f"*Circuit Breaker:* {'🔴 ACTIVADO (Bloqueado)' if cb_active else '🟢 INACTIVO (Operando)'}\n"
                 f"*Total posiciones abiertas:* {len(open_pos)} / {self.orchestrator.max_open_positions if self.orchestrator else 'N/A'}\n"
+                f"*Posiciones activas:* {pos_text}\n"
                 f"*Cooldowns activos:* {cooldown_text}"
             )
             await self.send(status_text, level="COMMANDS")

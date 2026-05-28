@@ -163,4 +163,6 @@ class StateManager:
 
     # FUNCTION - Limpia los cooldowns activos
     async def clean_cooldowns(self):
-        await self.redis.delete(f"{self.PREFIX_COOL}*")
+        keys = await self.redis.keys(f"{self.PREFIX_COOL}*")
+        if keys:
+            await self.redis.delete(*keys)

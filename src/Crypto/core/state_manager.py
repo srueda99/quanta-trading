@@ -59,7 +59,7 @@ class StateManager:
     async def get_all_open_positions(self):
         open_positions = {}
         async for key in self.redis.scan_iter(match=f"{self.PREFIX_POS}*"):
-            symbol = key.replace(self.PREFIX_POS, "").replace("/USDT:USDT", "")
+            symbol = key.replace(self.PREFIX_POS, "")
             sym_data = await self.redis.get(key)
             if sym_data:
                 open_positions[symbol] = json.loads(sym_data)
@@ -69,7 +69,7 @@ class StateManager:
     async def get_all_cooldowns(self):
         cooldowns = []
         async for key in self.redis.scan_iter(match=f"{self.PREFIX_COOL}*"):
-            symbol = key.replace(self.PREFIX_COOL, "").replace("/USDT:USDT", "")
+            symbol = key.replace(self.PREFIX_COOL, "")
             cooldowns.append(symbol)
         return cooldowns
 

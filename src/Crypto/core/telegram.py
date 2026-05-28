@@ -171,10 +171,11 @@ class Telegram:
         # Muestra el estado general del bot
         elif cmd == "/status":
             cb_active = await self.state.circuit_breaker_active
+            # Obtener y formatear posiciones (reemplazando el sufijo)
             open_pos = await self.state.get_all_open_positions()
-            pos_text = ", ".join(open_pos.keys()) if len(open_pos) > 0 else "Ninguna"
+            pos_text = ", ".join([k.replace("/USDT:USDT", "") for k in open_pos.keys()]) if open_pos else "Ninguna"
             cooldowns = await self.state.get_all_cooldowns()
-            cooldown_text = ", ".join(cooldowns) if len(cooldowns) > 0 else "Ninguno"
+            cooldown_text = ", ".join([c.replace("/USDT:USDT", "") for c in cooldowns]) if cooldowns else "Ninguno"
             status_text = (
                 f"*Estado de Quanta*\n\n"
                 f"*Fecha:* {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC\n"

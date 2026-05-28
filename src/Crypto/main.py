@@ -269,12 +269,14 @@ class CryptoOrchestrator:
                 sl_price=float(formatted_sl)
             )
             # Registro del trade en la base de datos
+            now = datetime.now(timezone.utc)
             await self.db.log_trade_entry(
                 trade_id=trade_id,
                 symbol=symbol.replace("/USDT:USDT", ""),
                 strategy=notes.replace(" ", "_"),
                 strategy_score=score,
                 side=side.upper(),
+                entry_time=now,
                 entry_price=actual_entry,
                 entry_usd=usdt_value,
                 quantity=float(formatted_qty),
@@ -284,6 +286,7 @@ class CryptoOrchestrator:
             )
             # Registro de las condiciones del mercado en la base de datos
             await self.db.log_market_metrics(
+                timestamp=now,
                 symbol=symbol.replace("/USDT:USDT", ""),
                 close_price=current_price,
                 stats=stats,

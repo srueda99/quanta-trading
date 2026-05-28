@@ -31,7 +31,7 @@ class DatabaseManager:
             print("🗄️  Conexión con la base de datos cerrada.")
 
     # FUNCTION - Registra la apertura de una operación
-    async def log_trade_entry(self, trade_id, symbol, strategy, strategy_score, side, entry_price, entry_usd, quantity, stop_loss, trailing_stop_act, trailing_stop_tp):
+    async def log_trade_entry(self, trade_id, symbol, strategy, strategy_score, side, entry_time, entry_price, entry_usd, quantity, stop_loss, trailing_stop_act, trailing_stop_tp):
         query = """
             INSERT INTO trades (
                 trade_id, symbol, strategy, strategy_score, side, status,
@@ -40,13 +40,12 @@ class DatabaseManager:
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             ON CONFLICT (trade_id) DO NOTHING;
         """
-        now = datetime.now(timezone.utc)
-        day_week = now.date().weekday()
+        day_week = entry_time.date().weekday()
         week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         day_week = week[day_week]
         try:
             async with self.pool.acquire() as cxn:
-                await cxn.execute(query, trade_id, symbol, strategy, strategy_score, side, 'OPEN', now, day_week,
+                await cxn.execute(query, trade_id, symbol, strategy, strategy_score, side, 'OPEN', entry_time, day_week,
                                    self._safe_round(entry_price), self._safe_round(entry_usd), self._safe_round(quantity),
                                    self._safe_round(stop_loss), self._safe_round(trailing_stop_act), self._safe_round(trailing_stop_tp))
         except Exception as e:
@@ -73,18 +72,17 @@ class DatabaseManager:
             print(f"❌  Error al cerrar trade {trade_id}: {e}")
 
     # FUNCTION - Registra la fotografía del mercado de una moneda
-    async def log_market_metrics(self, symbol, close_price, stats, regime_detected, market_score):
+    async def log_market_metrics(self, timestamp, symbol, close_price, stats, regime_detected, market_score):
         query = """
             INSERT INTO market_metrics (
                 timestamp, symbol, close_price, rsi, rvol, adx, atr, atr_avg, ema_slope, regime_detected, market_score
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (timestamp, symbol) DO NOTHING;
         """
-        now = datetime.now(timezone.utc)
         try:
             async with self.pool.acquire() as cxn:
                 await cxn.execute(
-                    query, now, symbol, self._safe_round(close_price), 
+                    query, timestamp, symbol, self._safe_round(close_price), 
                     self._safe_round(stats.get('rsi', 0)), self._safe_round(stats.get('rvol', 0)), self._safe_round(stats.get('adx', 0)), 
                     self._safe_round(stats.get('atr', 0)), self._safe_round(stats.get('atr_avg', 0)), self._safe_round(stats.get('ema200', 0)), 
                     regime_detected, market_score

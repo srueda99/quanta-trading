@@ -142,7 +142,8 @@ class DatabaseManager:
             SELECT symbol, SUM(pnl_usd) AS usd
             FROM trades
             WHERE status = 'CLOSED'
-            GROUP BY symbol;
+            GROUP BY symbol
+            ORDER BY usd DESC;
         """
         try:
             async with self.pool.acquire() as cxn:
@@ -157,7 +158,8 @@ class DatabaseManager:
             SELECT day_week, SUM(pnl_usd) AS usd
             FROM trades
             WHERE status = 'CLOSED'
-            GROUP BY day_week;
+            GROUP BY day_week
+            ORDER BY usd DESC;
         """
         try:
             async with self.pool.acquire() as cxn:

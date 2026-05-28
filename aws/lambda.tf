@@ -21,7 +21,7 @@ resource "aws_iam_role" "lambda_scheduler_role" {
 }
 
 resource "aws_iam_policy" "lambda_ec2_policy" {
-  name        = "quanta_lambda_ec2_policy"
+  name        = "QuantaLambdaEC2Policy"
   description = "Allows Lambda to start and stop EC2"
   policy = jsonencode({
     Version = "2012-10-17"
@@ -123,7 +123,7 @@ resource "aws_cloudwatch_log_group" "lambda_log_group" {
 
 resource "aws_s3_bucket_lifecycle_configuration" "log_cleanup" {
   provider = aws.ohio
-  bucket = var.s3_bucket_name
+  bucket   = var.s3_bucket_name
   rule {
     id     = "cleanup-old-logs"
     status = "Enabled"

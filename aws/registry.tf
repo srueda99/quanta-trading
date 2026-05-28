@@ -21,7 +21,6 @@ resource "aws_ecr_repository" "quanta_repos" {
 resource "aws_ecr_lifecycle_policy" "cleanup_policy" {
   for_each   = aws_ecr_repository.quanta_repos
   repository = each.value.name
-
   policy = jsonencode({
     rules = [{
       rulePriority = 1

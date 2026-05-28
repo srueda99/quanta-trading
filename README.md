@@ -107,6 +107,11 @@ src/
 - El bot puede ser controlado por comandos desde Telegram.
 - Los trades y el análisis de mercado se guardan en una Base de Datos (PostgreSQL y TimescaleDB).
 
+#### v2.1
+
+- Nuevos queries desde Telegram.
+- Se limpian los cooldowns desde Telegram.
+
 ### Version 3.X (Planificado)
 
 - MLOps (Limpieza de datos y entrenamiento de un modelo de ML).
@@ -118,3 +123,4 @@ src/
 - Sistema de puntos para Bollinger Reversion.
 - Estrategia de Exhausting Reversion.
 - Cooldown por símbolo, estrategia y dirección.
+- Modo Conservador, Medio y Agresivo.

@@ -92,6 +92,20 @@ class DatabaseManager:
         except Exception as e:
             print(f"❌  Error al guardar métricas de mercado para {symbol}: {e}")
 
+    # FUNCTION - Obtiene la rentabilidad total hasta ahora
+    async def get_historic_pnl(self):
+        query = """
+            SELECT SUM(pnl_usd) AS usd
+            FROM trades
+            WHERE status = 'CLOSED';
+        """
+        try:
+            async with self.pool.acquire() as cxn:
+                return await cxn.fetch(query)
+        except Exception as e:
+            print(f"❌  Error consultando historial en BD: {e}")
+            return []
+
     # FUNCTION - Obtiene la rentabilidad por estrategia
     async def get_strategy_pnl(self):
         query = """
@@ -99,6 +113,51 @@ class DatabaseManager:
             FROM trades
             WHERE status = 'CLOSED'
             GROUP BY strategy;
+        """
+        try:
+            async with self.pool.acquire() as cxn:
+                return await cxn.fetch(query)
+        except Exception as e:
+            print(f"❌  Error consultando historial en BD: {e}")
+            return []
+
+    # FUNCTION - Obtiene la rentabilidad por side
+    async def get_side_pnl(self):
+        query = """
+            SELECT side, SUM(pnl_usd) AS usd
+            FROM trades
+            WHERE status = 'CLOSED'
+            GROUP BY side;
+        """
+        try:
+            async with self.pool.acquire() as cxn:
+                return await cxn.fetch(query)
+        except Exception as e:
+            print(f"❌  Error consultando historial en BD: {e}")
+            return []
+
+    # FUNCTION - Obtiene la rentabilidad por símbolo
+    async def get_symbol_pnl(self):
+        query = """
+            SELECT symbol, SUM(pnl_usd) AS usd
+            FROM trades
+            WHERE status = 'CLOSED'
+            GROUP BY symbol;
+        """
+        try:
+            async with self.pool.acquire() as cxn:
+                return await cxn.fetch(query)
+        except Exception as e:
+            print(f"❌  Error consultando historial en BD: {e}")
+            return []
+
+    # FUNCTION - Obtiene la rentabilidad por día de la semana
+    async def get_day_pnl(self):
+        query = """
+            SELECT day_week, SUM(pnl_usd) AS usd
+            FROM trades
+            WHERE status = 'CLOSED'
+            GROUP BY day_week;
         """
         try:
             async with self.pool.acquire() as cxn:

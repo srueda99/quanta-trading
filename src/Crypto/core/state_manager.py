@@ -152,3 +152,7 @@ class StateManager:
                 "enabled_at": "",
                 "disabling_at": ""
             })
+
+    # FUNCTION - Limpia los cooldowns activos
+    async def clean_cooldowns(self):
+        await self.redis.delete(f"{self.PREFIX_COOL}*")

@@ -33,6 +33,7 @@ CREATE TABLE market_metrics (
     timestamp TIMESTAMPTZ NOT NULL,
     snapshot_id VARCHAR(20) NOT NULL,
     symbol VARCHAR(20) NOT NULL,
+    day_week INT NOT NULL,
     close_price NUMERIC(18, 4) NOT NULL,
     rsi NUMERIC(5, 4) NOT NULL,
     rvol NUMERIC(6, 4) NOT NULL,
@@ -61,5 +62,6 @@ END $$;
 CREATE INDEX idx_trades_symbol ON trades(symbol);
 CREATE INDEX idx_trades_status ON trades(status);
 CREATE INDEX idx_trades_snapshot ON trades(snapshot_id);
+CREATE INDEX idx_metrics_day_week ON market_metrics(day_week);
 CREATE INDEX idx_metrics_snapshot ON market_metrics (snapshot_id);
 CREATE INDEX idx_metrics_timestamp_desc ON market_metrics (timestamp DESC, symbol);

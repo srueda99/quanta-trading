@@ -9,6 +9,7 @@ SELECT
     t.exit_result,
     t.pnl_usd,
     m.snapshot_id,
+    m.day_week,
     m.rsi,
     m.adx,
     m.rvol,

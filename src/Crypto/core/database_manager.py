@@ -75,14 +75,15 @@ class DatabaseManager:
     async def log_market_metrics(self, timestamp, snapshot_id, symbol, close_price, stats, regime_detected, market_score):
         query = """
             INSERT INTO market_metrics (
-                timestamp, snapshot_id, symbol, close_price, rsi, rvol, adx, atr, atr_avg, ema_slope, regime_detected, market_score
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                timestamp, snapshot_id, symbol, day_week, close_price, rsi, rvol, adx, atr, atr_avg, ema_slope, regime_detected, market_score
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             ON CONFLICT (timestamp, symbol) DO NOTHING;
         """
+        day_week = timestamp.date().weekday()
         try:
             async with self.pool.acquire() as cxn:
                 await cxn.execute(
-                    query, timestamp, snapshot_id, symbol, self._safe_round(close_price),
+                    query, timestamp, snapshot_id, symbol, day_week, self._safe_round(close_price),
                     self._safe_round(stats.get('rsi', 0)), self._safe_round(stats.get('rvol', 0)), self._safe_round(stats.get('adx', 0)), 
                     self._safe_round(stats.get('atr', 0)), self._safe_round(stats.get('atr_avg', 0)), self._safe_round(stats.get('ema200', 0)), 
                     regime_detected, market_score

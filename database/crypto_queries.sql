@@ -19,4 +19,4 @@ FROM trades t
 INNER JOIN market_metrics m 
     ON t.snapshot_id = m.snapshot_id 
    AND t.symbol = m.symbol
-WHERE t.trade_id = 'ROSE_1780058719';
+WHERE t.trade_id = '';

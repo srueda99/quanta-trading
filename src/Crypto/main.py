@@ -494,7 +494,7 @@ class CryptoOrchestrator:
                 close_price=current_price,
                 stats=stats,
                 regime_detected=regime,
-                market_score=market_score
+                market_score=total_result
             )
         # Filtros Rápidos (Sobreexposición y Cooldown)
         if symbol in open_symbols: 

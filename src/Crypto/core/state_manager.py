@@ -1,4 +1,6 @@
 import json
+import random
+import string
 from datetime import datetime, timedelta, timezone
 import redis.asyncio as aioredis
 
@@ -13,6 +15,7 @@ class StateManager:
     PREFIX_COOL = "quanta:cooldown:"
     PREFIX_EXP = "quanta:exposure:"
     KEY_CB = "quanta:circuit_breaker"
+    KEY_SNAPSHOT_ID = "quanta:snapshot_id:"
 
     # FUNCTION - De inicio para obtener los parámetros del JSON e inicializar el estado
     def __init__(self, config):
@@ -55,6 +58,25 @@ class StateManager:
         print("❌  Error crítico: No se pudo conectar a Redis tras 3 intentos.")
         return False
 
+    # FUNCTION - Decide si tomar la foto y retorna el ID correspondiente
+    async def prepare_snapshot(self) -> tuple[bool, str]:
+        # Verifica si ya existe un ID de snapshot activo
+        async for key in self.redis.scan_iter(match=f"{self.KEY_SNAPSHOT_ID}*"):
+            snapshot_id = key.replace(self.KEY_SNAPSHOT_ID, "")
+            return False, snapshot_id
+        # Genera un nuevo ID
+        new_id = self.generate_alphanumeric(12)
+        # Calcula el tiempo del próximo cierre de vela
+        now = datetime.now(timezone.utc)
+        minutes_to_next = 15 - (now.minute % 15)
+        next_candle_time = now.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=now.minute + minutes_to_next)
+        ttl_seconds = int((next_candle_time - now).total_seconds())
+        ttl_seconds = max(ttl_seconds, 10)
+        # Crea la nueva llave con el TTL adecuado
+        new_key = f"{self.KEY_SNAPSHOT_ID}{new_id}"
+        await self.redis.setex(new_key, ttl_seconds, "True")
+        return True, new_id
+    
     # FUNCTION - Devuelve todas las posiciones abiertas
     async def get_all_open_positions(self):
         open_positions = {}
@@ -166,3 +188,8 @@ class StateManager:
         keys = await self.redis.keys(f"{self.PREFIX_COOL}*")
         if keys:
             await self.redis.delete(*keys)
+
+    # FUNCTION - Genera un código alfanumérico aleatorio
+    def generate_alphanumeric(self, length):
+        characters = string.ascii_letters + string.digits
+        return ''.join(random.choices(characters, k=length)).upper()

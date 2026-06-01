@@ -203,7 +203,7 @@ class CryptoOrchestrator:
             return 0.0, 0.0
 
     # FUNCTION - Ejecuta la orden
-    async def execute_order(self, symbol, side, score, current_price, stats, notes="", trade_regime="MOMENTUM"):
+    async def execute_order(self, snapshot_id, symbol, side, score, current_price, stats, notes="", trade_regime="MOMENTUM"):
         try:
             # Obtiene los valores de entrada con RiskManager
             conviction = abs(score)
@@ -272,6 +272,7 @@ class CryptoOrchestrator:
             now = datetime.now(timezone.utc)
             await self.db.log_trade_entry(
                 trade_id=trade_id,
+                snapshot_id=snapshot_id,
                 symbol=symbol.replace("/USDT:USDT", ""),
                 strategy=notes.replace(" ", "_"),
                 strategy_score=score,
@@ -283,15 +284,6 @@ class CryptoOrchestrator:
                 stop_loss=sl,
                 trailing_stop_act=ts_activation,
                 trailing_stop_tp=tp
-            )
-            # Registro de las condiciones del mercado en la base de datos
-            await self.db.log_market_metrics(
-                timestamp=now,
-                symbol=symbol.replace("/USDT:USDT", ""),
-                close_price=current_price,
-                stats=stats,
-                regime_detected=trade_regime,
-                market_score=score
             )
             # Registro en el CSV
             if self.csv_enabled:
@@ -445,18 +437,9 @@ class CryptoOrchestrator:
             self.telegram.error_alert("Error cerrando posición de {symbol}")
 
     # FUNCTION - Analiza la moneda y direcciona según corresponde
-    async def analyze_single_crypto(self, symbol, open_symbols, debug=False):
+    async def analyze_single_crypto(self, symbol, open_symbols, take_snapshot, snapshot_id, debug=False):
         if debug:
             print(f"🔍  Empezando análisis de {symbol}...\n")
-        # Filtros Rápidos (Sobreexposición y Cooldown)
-        if symbol in open_symbols: 
-            if debug:
-                print(f"🔒  {symbol} ya tiene una posición abierta.")
-            return
-        if await self.state.is_on_cooldown(symbol): 
-            if debug:
-                print(f"🥶  {symbol} está en cooldown.")
-            return
         # Extracción de Datos con Monitor
         df = await asyncio.to_thread(self.monitor.get_historical_bars, symbol, timeframe=self.timeframe)
         if df.empty: 
@@ -465,21 +448,13 @@ class CryptoOrchestrator:
             return
         # Analiza el mercado con el MarketAnalyzer
         market_state = self.analyzer.evaluate_market(df)
+        # Obtiene el régimen
         regime = market_state.get('regime')
         reason = market_state.get('reason')
-        if regime == "SKIP": 
-            if debug:
-                print(f"⏭️   {symbol} - SKIP.")
-                print(f"    {symbol} - {reason}\n")
-            return
+        # Obtiene el puntaje y la dirección
         direction = market_state.get('allowed_direction')
         current_price = market_state.get('close')
         market_score = market_state.get('score')
-        # Filtro de sobreexposición por activos correlacionados
-        if await self.state.has_candle_exposure(regime, direction):
-            if debug:
-                print(f"🛑  Ya existe un trade activo para {regime} en dirección {direction} dentro de esta vela. Saltando {symbol}.")
-            return
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
@@ -500,6 +475,46 @@ class CryptoOrchestrator:
             if debug:
                 print(f"🎖️  {symbol} - {regime}.")
                 print(f"   {symbol} - {reason}\n")
+        if take_snapshot:
+            # Obtiene las métricas completas
+            stats = {
+                'adx': market_state.get('adx'),
+                'atr': market_state.get('atr'),
+                'atr_avg': market_state.get('atr_avg'),
+                'rvol': market_state.get('rvol'),
+                'ema200': market_state.get('ema_slope'),
+                'rsi': rsi_value
+            }
+            now = datetime.now(timezone.utc)
+            # Registra las métricas en la base de datos
+            await self.db.log_market_metrics(
+                timestamp=now,
+                snapshot_id=snapshot_id,
+                symbol=symbol.replace("/USDT:USDT", ""),
+                close_price=current_price,
+                stats=stats,
+                regime_detected=regime,
+                market_score=market_score
+            )
+        # Filtros Rápidos (Sobreexposición y Cooldown)
+        if symbol in open_symbols: 
+            if debug:
+                print(f"🔒  {symbol} ya tiene una posición abierta.")
+            return
+        if await self.state.is_on_cooldown(symbol): 
+            if debug:
+                print(f"🥶  {symbol} está en cooldown.")
+            return
+        if regime == "SKIP": 
+            if debug:
+                print(f"⏭️   {symbol} - SKIP.")
+                print(f"    {symbol} - {reason}\n")
+            return
+        # Filtro de sobreexposición por activos correlacionados
+        if await self.state.has_candle_exposure(regime, direction):
+            if debug:
+                print(f"🛑  Ya existe un trade activo para {regime} en dirección {direction} dentro de esta vela. Saltando {symbol}.")
+            return
         # Arroja el veredicto del activo
         if total_result != 0:
             print("\n" + "-"*50)
@@ -549,7 +564,7 @@ class CryptoOrchestrator:
                     return
                 # Ejecuta la orden y evalúa si fue exitosa
                 success, margin_used = await self.execute_order(
-                    symbol, side, total_result, current_price, stats, notes=notes, trade_regime=regime
+                    snapshot_id, symbol, side, total_result, current_price, stats, notes=notes, trade_regime=regime
                 )
                 # Si Bybit aceptó la orden, actualiza la memoria instantáneamente
                 if success:
@@ -669,6 +684,10 @@ class CryptoOrchestrator:
             try:
                 # Heartbeat para Docker
                 self._write_heartbeat()
+                # Verifica si se debe tomar el snapshot del cierre de velas
+                take, snapshot_id = await self.state.prepare_snapshot()
+                if take:
+                    print(f"📸  Tomando snapshot del cierre de velas... ID: {snapshot_id}")
                 # Circuit Breaker
                 available_capital, total_equity = await self._fetch_account_balances()
                 self.current_available_capital = available_capital
@@ -705,7 +724,7 @@ class CryptoOrchestrator:
                 async def limited_analyze(sym):
                     # Inicia el análisis, solo 3 a la vez
                     async with sem:
-                        await self.analyze_single_crypto(sym, bybit_symbols, debug)
+                        await self.analyze_single_crypto(sym, bybit_symbols, take, snapshot_id, debug)
                 # Ejecuta el análisis asíncronamente
                 results = await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
                 # Detecta fallos silenciosos

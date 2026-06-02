@@ -154,6 +154,8 @@ class QuantaDataMiner:
         tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
         df['atr'] = tr.ewm(alpha=1/14, adjust=False).mean()
         df['atr_avg'] = df['atr'].rolling(window=14).mean()
+        df['atr_pct'] = df['atr'] / df['close_price']
+        df['atr_avg_pct'] = df['atr_avg'] / df['close_price']
         # RSI
         delta = df['close_price'].diff()
         gain = delta.clip(lower=0)

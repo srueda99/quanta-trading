@@ -51,7 +51,6 @@ class CryptoOrchestrator:
         self.momentum_strats = {
             sym: MomentumBreakout(symbol=sym,
                                 lookback=p_mom['lookback'],
-                                rsi_window=p_mom['rsi_window'],
                                 rsi_max=p_mom['rsi_max'],
                                 rsi_min=p_mom['rsi_min'],
                                 atr_window=self.atr_window,
@@ -64,7 +63,6 @@ class CryptoOrchestrator:
             sym: BollingerReversion(symbol=sym,
                                     window=p_boll['window'],
                                     std_dev=p_boll['std_dev'],
-                                    rsi_window=p_boll['rsi_window'],
                                     rsi_oversold=p_boll['rsi_oversold'],
                                     rsi_overbought=p_boll['rsi_overbought'])
             for sym in self.symbols
@@ -458,25 +456,22 @@ class CryptoOrchestrator:
         # Direcciona la orden a la estrategia correspondiente
         total_result = 0
         notes = ""
-        rsi_value = 0.0
+        rsi_value = market_state.get('rsi')
         if regime == "MOMENTUM":
-            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, market_score)
+            atr_value = market_state.get('atr')
+            signal_data = self.momentum_strats[symbol].generate_signal(df, direction, market_score, rsi_value, atr_value)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Momentum Breakout"
-            rsi_value = signal_data['rsi']
             if debug:
                 print(f"🎖️  {symbol} - {regime}.")
                 print(f"   {symbol} - {reason}\n")
         elif regime == "BOLLINGER":
-            signal_data = self.bollinger_strats[symbol].generate_signal(df, direction, market_score)
+            signal_data = self.bollinger_strats[symbol].generate_signal(df, direction, market_score, rsi_value)
             total_result = signal_data['signal'] * signal_data['conviction']
             notes = "Bollinger Reversion"
-            rsi_value = signal_data['rsi']
             if debug:
                 print(f"🎖️  {symbol} - {regime}.")
                 print(f"   {symbol} - {reason}\n")
-        else:
-            rsi_value = market_state.get('rsi')
         if take_snapshot:
             # Obtiene las métricas completas
             stats = {

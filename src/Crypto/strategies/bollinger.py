@@ -9,11 +9,10 @@ class BollingerReversion(BaseStrategy):
     Solo aplica cuando el volumen es bajo.
     """
     # FUNCTION - Inicializa la estrategia
-    def __init__(self, symbol, window=20, std_dev=2.0, rsi_window=14, rsi_oversold=30, rsi_overbought=70):
+    def __init__(self, symbol, window=20, std_dev=2.0, rsi_oversold=30, rsi_overbought=70):
         super().__init__(symbol)
         self.window = window
         self.std_dev = std_dev
-        self.rsi_window = rsi_window
         self.rsi_oversold = rsi_oversold
         self.rsi_overbought = rsi_overbought
 
@@ -28,20 +27,12 @@ class BollingerReversion(BaseStrategy):
         # Calcula las bandas de Bollinger
         upper_band = sma + (std * self.std_dev)
         lower_band = sma - (std * self.std_dev)
-        # Obtiene el RSI
-        delta = df['close'].diff()
-        gain = delta.where(delta > 0, 0.0)
-        loss = -delta.where(delta < 0, 0.0)
-        avg_gain = gain.ewm(alpha=1/self.rsi_window, adjust=False).mean()
-        avg_loss = loss.ewm(alpha=1/self.rsi_window, adjust=False).mean()
-        rs = avg_gain / np.where(avg_loss == 0, 1e-10, avg_loss)
-        rsi = 100 - (100 / (1 + rs))
         # Se asignan los indicadores al DataFrame
-        df = df.assign(SMA=sma, Upper_Band=upper_band, Lower_Band=lower_band, RSI=rsi)
+        df = df.assign(SMA=sma, Upper_Band=upper_band, Lower_Band=lower_band)
         return df
 
     # FUNCTION - Genera la señal de compra o venta
-    def generate_signal(self, df, allowed_direction, score):
+    def generate_signal(self, df, allowed_direction, score, rsi_value):
         df = self.calculate_indicators(df)
         # Se inicializan variables
         rsi_note = ""
@@ -50,7 +41,6 @@ class BollingerReversion(BaseStrategy):
         current_close = df['close'].iloc[-2]
         current_lower = df['Lower_Band'].iloc[-2]
         current_upper = df['Upper_Band'].iloc[-2]
-        current_rsi   = df['RSI'].iloc[-2]
         # Extrae high y low de la vela anterior para el análisis de mechas
         prev_close    = df['close'].iloc[-3]
         prev_low      = df['low'].iloc[-3]
@@ -58,7 +48,7 @@ class BollingerReversion(BaseStrategy):
         prev_lower    = df['Lower_Band'].iloc[-3]
         prev_upper    = df['Upper_Band'].iloc[-3]
         # Verifica si hay datos suficientes
-        if pd.isna(current_lower) or pd.isna(current_rsi):
+        if pd.isna(current_lower) or pd.isna(rsi_value):
             return {"signal": 0, "conviction": 0, "rsi": "N/A", "note": "Datos insuficientes"}
         # Lógica de compra LONG
         if allowed_direction == "LONG":
@@ -69,23 +59,23 @@ class BollingerReversion(BaseStrategy):
             price_reversed   = current_close > current_lower # * 1.0025 # Descomentar si el WinRate de LONG es muy bajo.
             # Se genera la señal con su convicción
             if band_was_touched and price_reversed:
-                if current_rsi <= (self.rsi_oversold - 10):
+                if rsi_value <= (self.rsi_oversold - 10):
                     conviction = 9
                     rsi_note = "RSI Pleno"
-                elif current_rsi <= (self.rsi_oversold - 5):
+                elif rsi_value <= (self.rsi_oversold - 5):
                     conviction = 8
                     rsi_note = "RSI Bueno"
-                elif current_rsi <= self.rsi_oversold:
+                elif rsi_value <= self.rsi_oversold:
                     conviction = 7
                     rsi_note = "RSI Neutro"
-                elif current_rsi <= (self.rsi_oversold + 5):
+                elif rsi_value <= (self.rsi_oversold + 5):
                     rsi_note = "RSI Alto"
                     conviction = 6
-                elif current_rsi <= (self.rsi_oversold + 10):
+                elif rsi_value <= (self.rsi_oversold + 10):
                     rsi_note = "RSI Sobrecalentado"
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy alto ({current_rsi:.1f})"}
+                    return {"signal": 0, "conviction": 0, "rsi": rsi_value, "note": f"RSI muy alto ({rsi_value:.1f})"}
                 # Bonificación por rechazo de banda (Hammer)
                 body_size = abs(current_close - df['open'].iloc[-2])
                 lower_wick = min(current_close, df['open'].iloc[-2]) - df['low'].iloc[-2]
@@ -93,7 +83,7 @@ class BollingerReversion(BaseStrategy):
                 if lower_wick > body_size * 1.5:
                     conviction = min(9, conviction + 1)
                     rsi_note += " + Fuerte Rechazo"
-                return {"signal": 1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
+                return {"signal": 1, "conviction": conviction, "rsi": rsi_value, "note": rsi_note}
         # Lógica de venta SHORT
         elif allowed_direction == "SHORT":
             # Se valida si el máximo tocó la banda
@@ -103,23 +93,23 @@ class BollingerReversion(BaseStrategy):
             price_reversed   = current_close < current_upper # * 0.9975 # Descomentar si el WinRate de SHORT es muy bajo.
             # Se genera la señal con su convicción
             if band_was_touched and price_reversed:
-                if current_rsi >= (self.rsi_overbought + 10):
+                if rsi_value >= (self.rsi_overbought + 10):
                     conviction = 9
                     rsi_note = "RSI Pleno"
-                elif current_rsi >= (self.rsi_overbought + 5):
+                elif rsi_value >= (self.rsi_overbought + 5):
                     conviction = 8
                     rsi_note = "RSI Bueno"
-                elif current_rsi >= self.rsi_overbought:
+                elif rsi_value >= self.rsi_overbought:
                     conviction = 7
                     rsi_note = "RSI Neutro"
-                elif current_rsi >= (self.rsi_overbought - 5):
+                elif rsi_value >= (self.rsi_overbought - 5):
                     conviction = 6
                     rsi_note = "RSI Bajo"
-                elif current_rsi >= (self.rsi_overbought - 10):
+                elif rsi_value >= (self.rsi_overbought - 10):
                     rsi_note = "RSI Sobrevendido"
                     conviction = 5
                 else:
-                    return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": f"RSI muy bajo ({current_rsi:.1f})"}
+                    return {"signal": 0, "conviction": 0, "rsi": rsi_value, "note": f"RSI muy bajo ({rsi_value:.1f})"}
                 # Bonificación por rechazo de banda (Shooting Star)
                 body_size = abs(current_close - df['open'].iloc[-2])
                 upper_wick = df['high'].iloc[-2] - max(current_close, df['open'].iloc[-2])
@@ -127,6 +117,6 @@ class BollingerReversion(BaseStrategy):
                 if upper_wick > body_size * 1.5:
                     conviction = min(9, conviction + 1)
                     rsi_note += " + Fuerte Rechazo"
-                return {"signal": -1, "conviction": conviction, "rsi": current_rsi, "note": rsi_note}
+                return {"signal": -1, "conviction": conviction, "rsi": rsi_value, "note": rsi_note}
         # Ninguna condición se cumplió
-        return {"signal": 0, "conviction": 0, "rsi": current_rsi, "note": "El precio no se encuentra en una zona de reversión"}
+        return {"signal": 0, "conviction": 0, "rsi": rsi_value, "note": "El precio no se encuentra en una zona de reversión"}

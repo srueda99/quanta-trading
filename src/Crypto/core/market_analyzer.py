@@ -94,6 +94,7 @@ class MarketAnalyzer:
         current_atr = df['atr'].iloc[current_idx]
         current_atr_pct = df['atr_pct'].iloc[current_idx]
         current_atr_avg = df['atr_avg'].iloc[current_idx]
+        current_atr_avg_pct = current_atr_avg / current_close
         current_rvol = df['rvol'].iloc[current_idx]
         current_ema = df['ema_macro'].iloc[current_idx]
         prev_ema = df['ema_macro'].iloc[prev_idx]
@@ -245,7 +246,9 @@ class MarketAnalyzer:
             "allowed_direction": direction,
             "adx": current_adx,
             "atr": current_atr,
+            "atr_pct": current_atr_pct,
             "atr_avg": current_atr_avg,
+            "atr_avg_pct": current_atr_avg_pct,
             "rvol": current_rvol,
             "ema_slope": ema_slope,
             "close": current_close,

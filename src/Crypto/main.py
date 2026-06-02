@@ -479,8 +479,8 @@ class CryptoOrchestrator:
             # Obtiene las métricas completas
             stats = {
                 'adx': market_state.get('adx'),
-                'atr': market_state.get('atr'),
-                'atr_avg': market_state.get('atr_avg'),
+                'atr': market_state.get('atr_pct'),
+                'atr_avg': market_state.get('atr_avg_pct'),
                 'rvol': market_state.get('rvol'),
                 'ema200': market_state.get('ema_slope'),
                 'rsi': rsi_value
@@ -717,22 +717,26 @@ class CryptoOrchestrator:
                 if self.current_open_positions >= self.max_open_positions:
                     print(f"🔐  Se alcanzó el límite de posiciones ({self.max_open_positions}). Bot en modo solo-cierre.\n")
                     break
-                # Análisis de entrada, se crea un semáforo para controlar la concurrencia
-                sem = asyncio.Semaphore(3)
-                if debug:
-                    print(f"\n\n🚦  Semáforo activado para 3 análisis a la vez.\n")
-                async def limited_analyze(sym):
-                    # Inicia el análisis, solo 3 a la vez
-                    async with sem:
-                        await self.analyze_single_crypto(sym, bybit_symbols, take, snapshot_id, debug)
-                # Ejecuta el análisis asíncronamente
-                results = await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
-                # Detecta fallos silenciosos
-                for sym, res in zip(self.symbols, results):
-                    if isinstance(res, Exception):
-                        print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
-                        self.telegram.error_alert(f"Error analizando {sym}")
-                # Flush de estado para escribir en disco
+                # Análisis de entradas cuando hay una nueva vela
+                if take:
+                    # Se crea un semáforo para controlar la concurrencia
+                    sem = asyncio.Semaphore(3)
+                    if debug:
+                        print(f"\n\n🚦  Semáforo activado para 3 análisis a la vez.\n")
+                    async def limited_analyze(sym):
+                        # Inicia el análisis, solo 3 a la vez
+                        async with sem:
+                            await self.analyze_single_crypto(sym, bybit_symbols, take, snapshot_id, debug)
+                    # Ejecuta el análisis asíncrono
+                    results = await asyncio.gather(*[limited_analyze(sym) for sym in self.symbols], return_exceptions=True)
+                    # Detecta fallos silenciosos
+                    for sym, res in zip(self.symbols, results):
+                        if isinstance(res, Exception):
+                            print(f"❌  Error analizando {sym}: {type(res).__name__} - {res}")
+                            self.telegram.error_alert(f"Error analizando {sym}")
+                else:
+                    print("⏳  Velas aún en formación...")
+                # Rompe el bucle para que inicie un nuevo ciclo
                 break
             except Exception as e:
                 wait = 2 ** attempt * 30

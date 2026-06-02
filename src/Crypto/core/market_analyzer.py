@@ -32,6 +32,8 @@ class MarketAnalyzer:
         self.rvol_compression = config['strategy_parameters']['regime']['rvol_compression']
         self.rvol_max = config['strategy_parameters']['regime']['rvol_max']
         self.rvol_min = config['strategy_parameters']['regime']['rvol_min']
+        # Parámetros de RSI
+        self.rsi_window = config['strategy_parameters']['rsi']['window']
         # Umbrales de aceptación
         self.threshold_momentum = config['strategy_parameters']['thresholds']['momentum_breakout']
         self.threshold_bollinger = config['strategy_parameters']['thresholds']['bollinger_reversion']
@@ -49,7 +51,7 @@ class MarketAnalyzer:
         tr2 = (df['high'] - prev_close).abs()
         tr3 = (df['low'] - prev_close).abs()
         tr = pd.DataFrame({'tr1': tr1, 'tr2': tr2, 'tr3': tr3}).max(axis=1)
-        atr = tr.rolling(window=self.atr_window).mean()
+        atr = tr.ewm(alpha=1/self.atr_window, adjust=False).mean()
         # Cálculo de EMA
         ema_macro = df['close'].ewm(span=self.ema_window, adjust=False).mean()
         sma_mid = df['close'].rolling(window=20).mean()
@@ -60,8 +62,8 @@ class MarketAnalyzer:
         delta = df['close'].diff()
         gain = delta.clip(lower=0)
         loss = -delta.clip(upper=0)
-        ema_gain = gain.ewm(alpha=1/14, adjust=False).mean()
-        ema_loss = loss.ewm(alpha=1/14, adjust=False).mean()
+        ema_gain = gain.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        ema_loss = loss.ewm(alpha=1/self.rsi_window, adjust=False).mean()
         rs = ema_gain / (ema_loss + 1e-10)
         rsi = 100 - (100 / (1 + rs))
         # Cálculo de ADX

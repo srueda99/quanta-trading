@@ -17,6 +17,12 @@ class QuantaDataMiner:
         self.config = self.load_config(config_path)
         self.symbols = self.config['trading']['symbols']
         self.timeframe = self.config['trading']['timeframe']
+        self.ema_window = 200
+        self.slope_lookback = 5
+        self.atr_window = 14
+        self.vol_window = 20
+        self.rsi_window = 14
+        self.adx_window = 14
         # Valores de conexión a la base de datos
         db = self.config.get('database', {})
         self.db_url = (
@@ -148,44 +154,50 @@ class QuantaDataMiner:
             return None
         df.rename(columns={'close': 'close_price'}, inplace=True)
         # ATR
-        high_low = df['high'] - df['low']
-        high_close = (df['high'] - df['close_price'].shift(1)).abs()
-        low_close = (df['low'] - df['close_price'].shift(1)).abs()
-        tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
-        df['atr'] = tr.ewm(alpha=1/14, adjust=False).mean()
-        df['atr_avg'] = df['atr'].rolling(window=14).mean()
+        prev_close = df['close_price'].shift(1)
+        tr1 = df['high'] - df['low']
+        tr2 = (df['high'] - prev_close).abs()
+        tr3 = (df['low'] - prev_close).abs()
+        tr = pd.DataFrame({'tr1': tr1, 'tr2': tr2, 'tr3': tr3}).max(axis=1)
+        df['atr'] = tr.ewm(alpha=1/self.atr_window, adjust=False).mean()
+        df['atr_avg'] = df['atr'].rolling(window=self.vol_window).mean()
         df['atr_pct'] = df['atr'] / df['close_price']
         df['atr_avg_pct'] = df['atr_avg'] / df['close_price']
+        df['atr'] = df['atr_pct']
+        df['atr_avg'] = df['atr_avg_pct']
+        # RVOL
+        vol_avg = df['volume'].rolling(window=self.vol_window).mean()
+        df['rvol'] = np.where(vol_avg == 0, 0, df['volume'] / vol_avg)
         # RSI
         delta = df['close_price'].diff()
         gain = delta.clip(lower=0)
         loss = -delta.clip(upper=0)
-        ema_gain = gain.ewm(alpha=1/14, adjust=False).mean()
-        ema_loss = loss.ewm(alpha=1/14, adjust=False).mean()
+        ema_gain = gain.ewm(alpha=1/self.rsi_window, adjust=False).mean()
+        ema_loss = loss.ewm(alpha=1/self.rsi_window, adjust=False).mean()
         rs = ema_gain / (ema_loss + 1e-10)
         df['rsi'] = 100 - (100 / (1 + rs))
-        # RVOL
-        df['rvol'] = df['volume'] / (df['volume'].rolling(window=20).mean() + 1e-10)
         # ADX
-        up_move = df['high'].diff()
-        down_move = df['low'].diff() * -1
-        plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0)
-        minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0)
-        tr_smooth = tr.ewm(alpha=1/14, adjust=False).mean()
-        plus_di = 100 * (pd.Series(plus_dm).ewm(alpha=1/14, adjust=False).mean() / (tr_smooth + 1e-10))
-        minus_di = 100 * (pd.Series(minus_dm).ewm(alpha=1/14, adjust=False).mean() / (tr_smooth + 1e-10))
-        dx = 100 * (plus_di - minus_di).abs() / ((plus_di + minus_di) + 1e-10)
-        df['adx'] = dx.ewm(alpha=1/14, adjust=False).mean()
-        # EMA 200 Slope
-        ema200 = df['close_price'].ewm(span=200, adjust=False).mean()
-        df['ema_slope'] = ema200.diff(periods=1)
-        # Sincronización con los datos del Bot
+        up_move = df['high'] - df['high'].shift(1)
+        down_move = df['low'].shift(1) - df['low']
+        plus_dm = pd.Series(np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), index=df.index)
+        minus_dm = pd.Series(np.where((down_move > up_move) & (down_move > 0), down_move, 0.0), index=df.index)
+        tr_rma = tr.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        plus_dm_rma = plus_dm.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        minus_dm_rma = minus_dm.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        plus_di = 100 * (plus_dm_rma / tr_rma)
+        minus_di = 100 * (minus_dm_rma / tr_rma)
+        dx = (abs(plus_di - minus_di) / (plus_di + minus_di + 1e-10)) * 100
+        df['adx'] = dx.ewm(alpha=1/self.adx_window, adjust=False).mean()
+        # EMA Slope
+        ema_macro = df['close_price'].ewm(span=self.ema_window, adjust=False).mean()
+        df['ema_slope'] = ema_macro.pct_change(periods=self.slope_lookback)
+        # Asigna los valores al Dataset
         df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms', utc=True)
         df['day_week'] = df['timestamp'].dt.dayofweek
         df['snapshot_id'] = 'DANDINGDONG1'
         df['regime_detected'] = 'HISTORICAL_DATA'
         df['market_score'] = 0
-        subset = ['rsi', 'rvol', 'adx', 'atr_avg', 'ema_slope']
+        subset = ['rsi', 'rvol', 'adx', 'atr_avg_pct', 'ema_slope']
         df = df.dropna(subset=subset).copy()
         return df
 
@@ -304,8 +316,8 @@ if __name__ == "__main__":
     miner = QuantaDataMiner()
     # CONFIGURACIÓN
     DAYS_BACK = 1
-    FUTURE_CANDLES = 10
-    THRESHOLD = 1.5
+    FUTURE_CANDLES = 8
+    THRESHOLD = 1.15
     # INICIO DEL PROCESO
     dataset = miner.start_mining(
         days_back=DAYS_BACK,

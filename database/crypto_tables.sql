@@ -35,7 +35,7 @@ CREATE TABLE market_metrics (
     symbol VARCHAR(20) NOT NULL,
     day_week INT NOT NULL,
     close_price NUMERIC(18, 4) NOT NULL,
-    rsi NUMERIC(5, 4) NOT NULL,
+    rsi NUMERIC(5, 2) NOT NULL,
     rvol NUMERIC(6, 4) NOT NULL,
     adx NUMERIC(5, 2) NOT NULL,
     atr NUMERIC(18, 4) NOT NULL,

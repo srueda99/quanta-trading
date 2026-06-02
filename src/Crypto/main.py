@@ -475,6 +475,8 @@ class CryptoOrchestrator:
             if debug:
                 print(f"🎖️  {symbol} - {regime}.")
                 print(f"   {symbol} - {reason}\n")
+        else:
+            rsi_value = market_state.get('rsi')
         if take_snapshot:
             # Obtiene las métricas completas
             stats = {

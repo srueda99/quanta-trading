@@ -56,6 +56,14 @@ class MarketAnalyzer:
         # Cálculo de Volumen
         vol_avg = df['volume'].rolling(window=self.vol_window).mean()
         rvol = np.where(vol_avg == 0, 0, df['volume'] / vol_avg)
+        # Cálculo de RSI
+        delta = df['close'].diff()
+        gain = delta.clip(lower=0)
+        loss = -delta.clip(upper=0)
+        ema_gain = gain.ewm(alpha=1/14, adjust=False).mean()
+        ema_loss = loss.ewm(alpha=1/14, adjust=False).mean()
+        rs = ema_gain / (ema_loss + 1e-10)
+        rsi = 100 - (100 / (1 + rs))
         # Cálculo de ADX
         up_move = df['high'] - df['high'].shift(1)
         down_move = df['low'].shift(1) - df['low']
@@ -78,6 +86,7 @@ class MarketAnalyzer:
             sma_mid=sma_mid,
             vol_avg=vol_avg,
             rvol=rvol,
+            rsi=rsi,
             adx=adx
         )
         return df
@@ -96,17 +105,36 @@ class MarketAnalyzer:
         current_atr_avg = df['atr_avg'].iloc[current_idx]
         current_atr_avg_pct = current_atr_avg / current_close
         current_rvol = df['rvol'].iloc[current_idx]
+        current_rsi = df['rsi'].iloc[current_idx]
         current_ema = df['ema_macro'].iloc[current_idx]
         prev_ema = df['ema_macro'].iloc[prev_idx]
         current_sma = df['sma_mid'].iloc[current_idx]
         current_adx = df['adx'].iloc[current_idx]
-        # Filtro base de volatilidad
-        if current_atr_pct > self.max_atr_pct:
-            return {"regime": "SKIP", "reason": f"Volatilidad extrema ({current_atr_pct:.4f})"}
-        if current_atr_pct < self.min_atr_pct:
-            return {"regime": "SKIP", "reason": f"Mercado muerto ({current_atr_pct:.4f})"}
         # Cálculo de la pendiente real de la Media Móvil
         ema_slope = (current_ema - prev_ema) / prev_ema
+        # Formato de respuesta
+        response = {
+            "regime": "SKIP",
+            "score": 0,
+            "allowed_direction": "UNDEFINED",
+            "adx": current_adx,
+            "atr": current_atr,
+            "atr_pct": current_atr_pct,
+            "atr_avg": current_atr_avg,
+            "atr_avg_pct": current_atr_avg_pct,
+            "rvol": current_rvol,
+            "ema_slope": ema_slope,
+            "rsi": current_rsi,
+            "close": current_close,
+            "reason": ""
+        }
+        # Filtro base de volatilidad
+        if current_atr_pct > self.max_atr_pct:
+            response["reason"] = f"Volatilidad extrema ({current_atr_pct:.4f})"
+            return response
+        if current_atr_pct < self.min_atr_pct:
+            response["reason"] = f"Mercado muerto ({current_atr_pct:.4f})"
+            return response
         # SISTEMA DE PUNTUACIÓN PARA EL ANÁLISIS DE REGÍMENES
         momentum_score = 0
         bollinger_score = 0
@@ -212,7 +240,8 @@ class MarketAnalyzer:
             regime = "BOLLINGER"
             final_score = bollinger_score
         else:
-            return {"regime": "SKIP", "reason": f"Zona gris: {reason}"}
+            response["reason"] = f"Zona gris: {reason}"
+            return response
         # Dirección permitida
         direction = None
         # MOMENTUM
@@ -224,7 +253,8 @@ class MarketAnalyzer:
             elif current_close < current_ema and ema_slope < 0:
                 direction = "SHORT"
             else:
-                return {"regime": "SKIP", "reason": "Contradicción precio/tendencia"}
+                response["reason"] = f"Contradicción precio/tendencia"
+                return response
         # BOLLINGER
         elif regime == "BOLLINGER":
             # Si el precio está por debajo de la media móvil, es LONG
@@ -236,21 +266,14 @@ class MarketAnalyzer:
                 if (current_close < current_ema) or (ema_slope < 0) or (current_sma < current_ema):
                     direction = "SHORT"
                 else:
-                    return {"regime": "SKIP", "reason": "Macrotendencia alcista en zona de reversión"}
+                    response["reason"] = f"Macrotendencia alcista en zona de reversión"
+                    return response
             else:
-                return {"regime": "SKIP", "reason": "Precio en la media móvil"}
+                response["reason"] = f"Precio en la media móvil"
+                return response
         # Retorna el régimen y la dirección permitida
-        return {
-            "regime": regime,
-            "score": final_score,
-            "allowed_direction": direction,
-            "adx": current_adx,
-            "atr": current_atr,
-            "atr_pct": current_atr_pct,
-            "atr_avg": current_atr_avg,
-            "atr_avg_pct": current_atr_avg_pct,
-            "rvol": current_rvol,
-            "ema_slope": ema_slope,
-            "close": current_close,
-            "reason": reason
-        }
+        response["regime"] = regime
+        response["allowed_direction"] = direction
+        response["score"] = final_score
+        response["reason"] = reason
+        return response

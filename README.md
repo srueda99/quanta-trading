@@ -117,6 +117,7 @@ src/
 - MLOps (Limpieza de datos y entrenamiento de un modelo de ML).
 - OpenClaw corriendo para análisis inteligente de parámetros.
 - Integración con CloudWatch para un monitoreo completo del bot.
+- TS basado en ATR.
 
 ### Posibles Mejoras Futuras
 
@@ -124,4 +125,3 @@ src/
 - Estrategia de Exhausting Reversion.
 - Cooldown por símbolo, estrategia y dirección.
 - Modo Conservador, Medio y Agresivo.
-- TS basado en ATR.

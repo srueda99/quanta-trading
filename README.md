@@ -124,3 +124,4 @@ src/
 - Estrategia de Exhausting Reversion.
 - Cooldown por símbolo, estrategia y dirección.
 - Modo Conservador, Medio y Agresivo.
+- TS basado en ATR.

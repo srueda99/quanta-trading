@@ -68,10 +68,12 @@ class QuantaDataMiner:
                     market_score INTEGER DEFAULT 0,
                     result INTEGER DEFAULT 0,
                     forward_return_pct DOUBLE PRECISION,
-                    PRIMARY KEY (timestamp, symbol)
+                    PRIMARY KEY (symbol, timestamp) 
                 )
             """))
             conn.execute(text("CREATE INDEX IF NOT EXISTS idx_metrics_snapshot ON market_metrics(snapshot_id);"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS idx_metrics_regime_result ON market_metrics(regime_detected, result);"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS idx_metrics_time_brin ON market_metrics USING BRIN (timestamp);"))
 
     # FUNCTION - Verifica si hay datos en caché
     def _cache_count(self, symbol, days_back):
@@ -137,7 +139,7 @@ class QuantaDataMiner:
                 time.sleep((exchange.rateLimit / 1000) + random.uniform(0.1, 0.4))
             except Exception as e:
                 jitter = random.uniform(0.5, 1.5)
-                print(f"⚠️ [{symbol}] Error de tasa de solicitudes/red: {e}. Reintentando en {backoff_sec + jitter:.2f}s...")
+                print(f"⚠️  [{symbol}] Error de tasa de solicitudes/red: {e}. Reintentando en {backoff_sec + jitter:.2f}s...")
                 time.sleep(backoff_sec + jitter)
                 backoff_sec = min(backoff_sec * 2.0, 60.0)
         if not all_candles:
@@ -202,41 +204,45 @@ class QuantaDataMiner:
         return df
 
     # FUNCTION - Etiqueta los datos para el entrenamiento
-    def labeling(self, df, forward_candles=8, threshold_pct=1.5):
+    def labeling(self, df, forward_candles=8, atr_multiplier=1.5):
         if df is None or df.empty:
             return None
         total_rows = len(df)
         results = np.zeros(total_rows, dtype=int)
         forward_returns = np.zeros(total_rows, dtype=float)
-        # Se calculan los precios en arreglos
+        # Extrae los valores del dataframe
         close_prices = df['close_price'].values
         high_prices = df['high'].values
         low_prices = df['low'].values
+        atr_values = df['atr'].values
         # Se itera en el rango del tamaño de la ventana
         for idx in range(total_rows):
+            # Se calcula el umbral dinámico basado en ATR
+            current_atr = atr_values[idx] 
+            distance = current_atr * atr_multiplier 
             end_idx = min(idx + float(forward_candles) + 1, total_rows)
             end_idx = int(end_idx)
             entry_price = close_prices[idx]
-            upper_barrier = entry_price * (1 + threshold_pct / 100)
-            lower_barrier = entry_price * (1 - threshold_pct / 100)
+            upper_barrier = entry_price * (1 + distance)
+            lower_barrier = entry_price * (1 - distance)
             label = 0
             final_return = 0.0
-            # Analizam la trayectoria vela por vela
+            # Analiza la trayectoria vela por vela
             for future_idx in range(idx + 1, end_idx):
                 current_high = high_prices[future_idx]
                 current_low = low_prices[future_idx]
                 current_close = close_prices[future_idx]
-                # Verifica si tocó Take Profit
+                # Verifica si el precio rompió al alza
                 if current_high >= upper_barrier and current_low > lower_barrier:
                     label = 1
                     final_return = ((upper_barrier - entry_price) / entry_price) * 100
                     break
-                # Verifica si tocó Stop Loss
+                # Verifica si el precio rompió a la baja
                 elif current_low <= lower_barrier and current_high < upper_barrier:
                     label = -1
                     final_return = ((lower_barrier - entry_price) / entry_price) * 100
                     break
-                # Cruzó ambas barreras en la misma vela
+                # Si el precio rompió ambas barreras en la misma vela
                 elif current_high >= upper_barrier and current_low <= lower_barrier:
                     label = 0
                     final_return = ((current_close - entry_price) / entry_price) * 100
@@ -254,7 +260,7 @@ class QuantaDataMiner:
         return df.iloc[:-forward_candles].copy()
 
     # FUNCTION - Procesa cada símbolo
-    def process_symbol(self, symbol, days_back, forward_candles, threshold_pct):
+    def process_symbol(self, symbol, days_back, forward_candles, atr_multiplier):
         clean_symbol = symbol.replace("/USDT:USDT", "")
         # Busca si hay datos recientes en la base de datos
         count = self._cache_count(symbol, days_back)
@@ -270,7 +276,7 @@ class QuantaDataMiner:
         if features_df is None:
             return clean_symbol, None, "Datos insuficientes (< 50 velas)"
         # Etiqueta los datos
-        final_df = self.labeling(features_df, forward_candles, threshold_pct)
+        final_df = self.labeling(features_df, forward_candles, atr_multiplier)
         if final_df is None or final_df.empty:
             return clean_symbol, None, "Sin etiquetas válidas"
         final_df['symbol'] = clean_symbol
@@ -286,7 +292,7 @@ class QuantaDataMiner:
         return clean_symbol, result_df, None
 
     # FUNCTION - Inicia el proceso de minado
-    def start_mining(self, days_back=30, forward_candles=4, threshold_pct=1.5):
+    def start_mining(self, days_back=30, forward_candles=4, atr_multiplier=1.5):
         start_time = time.time()
         print(f"⛏️  INICIANDO MINADO DE DATOS HISTÓRICOS ASÍNCRONO")
         print(f"   Símbolos: {len(self.symbols)} | Ventana Histórica: {days_back} días | Workers: {self.max_workers}")
@@ -295,7 +301,7 @@ class QuantaDataMiner:
         dataset = {}
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
             futures = {
-                executor.submit(self.process_symbol, symbol, days_back, forward_candles, threshold_pct): symbol
+                executor.submit(self.process_symbol, symbol, days_back, forward_candles, atr_multiplier): symbol
                 for symbol in self.symbols
             }
             for future in as_completed(futures):
@@ -315,12 +321,12 @@ class QuantaDataMiner:
 if __name__ == "__main__":
     miner = QuantaDataMiner()
     # CONFIGURACIÓN
-    DAYS_BACK = 1
-    FUTURE_CANDLES = 8
-    THRESHOLD = 1.15
+    DAYS_BACK = 365
+    FUTURE_CANDLES = 10
+    ATR_MULTIPLIER = 1.5
     # INICIO DEL PROCESO
     dataset = miner.start_mining(
         days_back=DAYS_BACK,
         forward_candles=FUTURE_CANDLES,
-        threshold_pct=THRESHOLD
+        atr_multiplier=ATR_MULTIPLIER
     )

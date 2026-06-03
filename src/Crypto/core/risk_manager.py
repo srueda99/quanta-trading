@@ -8,10 +8,10 @@ class RiskManager:
         self.risk_pct = config['trading']['position_sizing']['risk_pct_per_trade']
         self.sl_atr_multiplier_momentum = config['risk_management']['sl_atr_multiplier_momentum']
         self.sl_atr_multiplier_bollinger = config['risk_management']['sl_atr_multiplier_bollinger']
-        self.ts_activation_bollinger = config['risk_management']['trailing_activation_pct_bollinger']
-        self.ts_distance_bollinger = config['risk_management']['trailing_distance_pct_bollinger']
-        self.ts_activation_momentum = config['risk_management']['trailing_activation_pct_momentum']
-        self.ts_distance_momentum = config['risk_management']['trailing_distance_pct_momentum']
+        self.ts_multiplier_activation_bollinger = config['risk_management']['ts_activation_multiplier_bollinger']
+        self.ts_multiplier_distance_bollinger = config['risk_management']['ts_distance_multiplier_bollinger']
+        self.ts_multiplier_activation_momentum = config['risk_management']['ts_activation_multiplier_momentum']
+        self.ts_multiplier_distance_momentum = config['risk_management']['ts_distance_multiplier_momentum']
 
     # FUNCTION - Calcula el SL y la cantidad de la posición
     def calculate_entry_params(self, side, current_price, atr, available_capital, conviction=5, trade_regime="MOMENTUM"):
@@ -41,11 +41,11 @@ class RiskManager:
         ts_activation = 0
         tp = 0
         if trade_regime == "MOMENTUM":
-            ts_activation = self.ts_activation_momentum
-            tp = self.ts_distance_momentum
+            ts_activation = self.ts_multiplier_activation_momentum * (atr / current_price)
+            tp = self.ts_multiplier_distance_momentum * (atr / current_price)
         else:
-            ts_activation = self.ts_activation_bollinger
-            tp = self.ts_distance_bollinger
+            ts_activation = self.ts_multiplier_activation_bollinger * (atr / current_price)
+            tp = self.ts_multiplier_distance_bollinger * (atr / current_price)
         return quantity, sl_price, risk_usd, ts_activation, tp
 
     # FUNCTION - Verifica que el notional de la posición no exceda el margen disponible
@@ -82,27 +82,44 @@ class RiskManager:
                 if debug:
                     print(f"🚨  {symbol} Tocó el Stop Loss")
                 return "SL"
+        # Trailing Stop
+        if entry_atr_distance_pct <= 0:
+            print(f"⚠️   {symbol}: entry_atr_distance_pct es 0, no se puede calcular el Trailing Stop.")
+            return None
         # Trailing Stop MOMENTUM
         if trade_regime == "Momentum Breakout":
-            if max_pnl_pct >= self.ts_activation_momentum:
+            # Se despeja el ATR
+            atr_pct = entry_atr_distance_pct / self.sl_atr_multiplier_momentum
+            ts_activation = self.ts_multiplier_activation_momentum * atr_pct
+            ts_distance = self.ts_multiplier_distance_momentum * atr_pct
+            # Verifica si ya se superó el umbral de activación
+            if max_pnl_pct >= ts_activation:
                 if debug:
-                    print(f"💸  {symbol} Trailing Stop Activado")
-                if (max_pnl_pct - current_pnl_pct) >= self.ts_distance_momentum:
+                    print(f"💸  {symbol} Trailing Stop Activado (ATR-based). Threshold: {ts_activation*100:.4f}%, Max PnL: {max_pnl_pct*100:.4f}%")
+                # Verifica si ya se superó el umbral de Take Profit
+                if (max_pnl_pct - current_pnl_pct) >= ts_distance:
                     if debug:
-                        print(f"💸  {symbol} Trailing Stop Ejecutado")
+                        print(f"💸  {symbol} Trailing Stop Ejecutado (ATR-based). Distance: {ts_distance*100:.4f}%, Drop: {(max_pnl_pct - current_pnl_pct)*100:.4f}%")
                     return "TS"
             else:
                 if debug:
-                    print(f"🤚  PnL aún no es suficiente para activar el Trailing Stop o el Stop Loss\n")
+                    print(f"🤚  PnL ({current_pnl_pct*100:.2f}%) aún no es suficiente para activar el Trailing Stop (Req: {ts_activation*100:.2f}%)\n")
         # Trailing Stop BOLLINGER
-        if trade_regime == "Bollinger Reversion":
-            if max_pnl_pct >= self.ts_activation_bollinger:
-                print(f"👀  {symbol} está en zona de Trailing Stop")
-                if (max_pnl_pct - current_pnl_pct) >= self.ts_distance_bollinger:
+        elif trade_regime == "Bollinger Reversion":
+            # Se despeja el ATR
+            atr_pct = entry_atr_distance_pct / self.sl_atr_multiplier_bollinger
+            ts_activation = self.ts_multiplier_activation_bollinger * atr_pct
+            ts_distance = self.ts_multiplier_distance_bollinger * atr_pct
+            # Verifica si ya se superó el umbral de activación
+            if max_pnl_pct >= ts_activation:
+                if debug:
+                    print(f"💸  {symbol} Trailing Stop Activado (ATR-based). Threshold: {ts_activation*100:.4f}%, Max PnL: {max_pnl_pct*100:.4f}%")
+                # Verifica si ya se superó el umbral de Take Profit
+                if (max_pnl_pct - current_pnl_pct) >= ts_distance:
                     if debug:
-                        print(f"💸  {symbol} Trailing Stop Ejecutado")
+                        print(f"💸  {symbol} Trailing Stop Ejecutado (ATR-based). Distance: {ts_distance*100:.4f}%, Drop: {(max_pnl_pct - current_pnl_pct)*100:.4f}%")
                     return "TS"
             else:
                 if debug:
-                    print(f"🤚  PnL aún no es suficiente para activar el Trailing Stop o el Stop Loss\n")
+                    print(f"🤚  PnL ({current_pnl_pct*100:.2f}%) aún no es suficiente para activar el Trailing Stop (Req: {ts_activation*100:.2f}%)\n")
         return None

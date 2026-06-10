@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "xgboost-lightgbm": {
+      "source": "tondevrel/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/xgboost-lightgbm/SKILL.md",
+      "computedHash": "96070562a968899b8fbd4756bb7348647247c9f6834b05737120933e5e9112a8"
+    }
+  }
+}

@@ -1,5 +1,9 @@
+xgboost
+scikit-learn
 ccxt
 pandas
 numpy
 psycopg2-binary
 sqlalchemy
+matplotlib
+seaborn
